@@ -1,0 +1,530 @@
+import * as Blockly from 'blockly';
+import { describe, expect, it } from 'vitest';
+import { registerEsp32Blocks } from '../blockly/blocks';
+import { generateBoardCode, generateMicroPythonCode } from '../blockly/generators';
+import { getStemToolbox } from '../blockly/toolbox';
+import { BOARD_LIST, getBoardById, setActiveBoard } from '../boards';
+import { getTranslations, setActiveLanguage } from '../i18n';
+import { SAMPLE_PROJECTS } from '../projects/samples';
+import { parseProjectJson, serializeProject } from '../projects/serializer';
+import { buildWirelessBootPy, MicroPythonRepl, NoMicroPythonError } from '../serial/micropythonRepl';
+import { WebReplClient } from '../serial/webReplClient';
+import type { DataListener, ReplTransport } from '../serial/webSerialClient';
+import { extractWiringConnections } from '../wiring/extractConnections';
+import { BlocklyCircuitSimulator } from '../wokwi/blockSimulator';
+import {
+  getWokwiBoardTag,
+  mapModuleToWokwiTag,
+  resolveMcuElementPin,
+  resolveModuleElementPin,
+} from '../wokwi/partMapper';
+
+describe('Board Registry', () => {
+  it('exposes all 13 microcontroller boards across Espressif, Arduino, RP2, and STM32', () => {
+    expect(BOARD_LIST.map((b) => b.id)).toEqual([
+      'esp32-devkit',
+      'esp32-s3',
+      'esp32-c3',
+      'esp32-s2',
+      'esp32-c6',
+      'esp8266',
+      'arduino-uno',
+      'arduino-nano',
+      'arduino-mega',
+      'arduino-uno-r4',
+      'rp2040-pico',
+      'rp2350-pico2',
+      'stm32-blackpill',
+    ]);
+
+    for (const board of BOARD_LIST) {
+      expect(board.digitalOutputPins.length).toBeGreaterThan(5);
+      expect(board.digitalInputPins.length).toBeGreaterThan(5);
+      expect(board.pwmPins.length).toBeGreaterThan(5);
+      expect(board.adcPins.length).toBeGreaterThanOrEqual(1);
+    }
+
+    expect(getBoardById('esp32-devkit').flashOffset).toBe(0x1000);
+    expect(getBoardById('esp32-s3').flashOffset).toBe(0x0);
+    expect(getBoardById('arduino-uno').codeTarget).toBe('arduino-cpp');
+    expect(getBoardById('rp2040-pico').flashMethod).toBe('uf2');
+    expect(getBoardById('stm32-blackpill').flashMethod).toBe('dfu');
+  });
+
+  it('generates compile-ready Arduino C++ (.ino) with setup() and loop() for Arduino Uno', () => {
+    registerEsp32Blocks();
+    const uno = setActiveBoard('arduino-uno');
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(SAMPLE_PROJECTS[0].buildWorkspaceState(uno), ws);
+    const ino = generateBoardCode(ws, uno, 'en');
+    ws.dispose();
+
+    expect(ino).toContain('void setup()');
+    expect(ino).toContain('void loop()');
+    expect(ino).toContain('pinMode(LED_BUILTIN, OUTPUT);');
+    expect(ino).toContain('digitalWrite(LED_BUILTIN, HIGH);');
+    expect(ino).toContain('Serial.begin(115200);');
+    expect(ino).toContain('delay((unsigned long)(500));');
+  });
+
+  it('generates MCU-specific MicroPython for ESP8266, RP2040 Pico, and STM32 Black Pill', () => {
+    registerEsp32Blocks();
+
+    // ESP8266: ADC(0) with 1023 max
+    const esp8266 = setActiveBoard('esp8266');
+    const ws8266 = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(SAMPLE_PROJECTS[3].buildWorkspaceState(esp8266), ws8266);
+    const code8266 = generateMicroPythonCode(ws8266, esp8266, 'en');
+    ws8266.dispose();
+    expect(code8266).toContain('_adc_0 = ADC(0)');
+    expect(code8266).toContain('/ 1023');
+
+    // Raspberry Pi Pico (RP2040): Pin("LED", Pin.OUT) & read_u16()
+    const pico = setActiveBoard('rp2040-pico');
+    const wsPico = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(SAMPLE_PROJECTS[0].buildWorkspaceState(pico), wsPico);
+    const codePico = generateMicroPythonCode(wsPico, pico, 'en');
+    wsPico.dispose();
+    expect(codePico).toContain('_led_builtin = Pin("LED", Pin.OUT)');
+
+    // STM32F411 Black Pill: Pin("C13", Pin.OUT) active-low
+    const stm32 = setActiveBoard('stm32-blackpill');
+    const wsStm = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(SAMPLE_PROJECTS[0].buildWorkspaceState(stm32), wsStm);
+    const codeStm = generateMicroPythonCode(wsStm, stm32, 'en');
+    wsStm.dispose();
+    expect(codeStm).toContain('_led_builtin = Pin("C13", Pin.OUT)');
+    expect(codeStm).toContain('_led_builtin.value(0)');
+  });
+});
+
+describe('MicroPython Code Generator', () => {
+  registerEsp32Blocks();
+
+  it('generates board-aware Blink LED code including active-low logic on ESP32-C3', () => {
+    const blinkSample = SAMPLE_PROJECTS[0];
+
+    // ESP32 DevKit (GPIO 2, active-high)
+    const devkit = setActiveBoard('esp32-devkit');
+    const ws1 = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(blinkSample.buildWorkspaceState(devkit), ws1);
+    const codeDevkit = generateMicroPythonCode(ws1, devkit);
+    ws1.dispose();
+
+    expect(codeDevkit).toContain('from machine import Pin');
+    expect(codeDevkit).toContain('import time');
+    expect(codeDevkit).toContain('_led_builtin = Pin(2, Pin.OUT)');
+    expect(codeDevkit).toContain('_led_builtin.value(1)');
+    expect(codeDevkit).toContain('time.sleep_ms(int(500))');
+
+    // ESP32-C3 Super Mini (GPIO 8, active-low)
+    const c3 = setActiveBoard('esp32-c3');
+    const ws2 = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(blinkSample.buildWorkspaceState(c3), ws2);
+    const codeC3 = generateMicroPythonCode(ws2, c3);
+    ws2.dispose();
+
+    expect(codeC3).toContain('_led_builtin = Pin(8, Pin.OUT)');
+    expect(codeC3).toContain('_led_builtin.value(0)');
+  });
+
+  it('generates clean MicroPython for all 6 STEM sample projects', () => {
+    const devkit = setActiveBoard('esp32-devkit');
+    for (const sample of SAMPLE_PROJECTS) {
+      const ws = new Blockly.Workspace();
+      Blockly.serialization.workspaces.load(sample.buildWorkspaceState(devkit), ws);
+      const code = generateMicroPythonCode(ws, devkit);
+      ws.dispose();
+      expect(code).toContain(devkit.name);
+      expect(code.length).toBeGreaterThan(80);
+    }
+  });
+});
+
+describe('Project Serializer', () => {
+  it('round-trips a valid project JSON', () => {
+    const sampleState = SAMPLE_PROJECTS[0].buildWorkspaceState(getBoardById('esp32-s3'));
+    const project = serializeProject('Bai_tap_1', 'esp32-s3', sampleState);
+    const parsed = parseProjectJson(JSON.stringify(project));
+
+    expect(parsed.name).toBe('Bai_tap_1');
+    expect(parsed.boardId).toBe('esp32-s3');
+    expect(parsed.version).toBe(1);
+    expect(parsed.workspaceState).toEqual(sampleState);
+  });
+
+  it('throws on invalid JSON or missing workspaceState', () => {
+    expect(() => parseProjectJson('not-json')).toThrow();
+    expect(() => parseProjectJson(JSON.stringify({ version: 2 }))).toThrow();
+  });
+});
+
+describe('Bilingual i18n (VI / EN)', () => {
+  it('switches toolbox categories and generator headers between Vietnamese and English', () => {
+    const viToolbox = getStemToolbox('vi') as { contents: Array<{ name?: string }> };
+    const enToolbox = getStemToolbox('en') as { contents: Array<{ name?: string }> };
+
+    expect(viToolbox.contents[0]?.name).toBe('Khởi động');
+    expect(enToolbox.contents[0]?.name).toBe('Lifecycle');
+    expect(viToolbox.contents.some((c) => c.name === 'Màn hình OLED')).toBe(true);
+    expect(viToolbox.contents.some((c) => c.name === 'Màn hình LCD')).toBe(true);
+    expect(enToolbox.contents.some((c) => c.name === 'OLED Display')).toBe(true);
+    expect(enToolbox.contents.some((c) => c.name === 'LCD Display')).toBe(true);
+    expect(getTranslations('en').header.connectUsb).toBe('Connect USB');
+    expect(getTranslations('vi').header.connectUsb).toBe('Kết nối USB');
+
+    setActiveLanguage('en');
+    const devkit = setActiveBoard('esp32-devkit');
+    const ws = new Blockly.Workspace();
+    const enCode = generateMicroPythonCode(ws, devkit, 'en');
+    ws.dispose();
+    expect(enCode).toContain('# Board: ESP32 DevKit V1 (WROOM-32)');
+    setActiveLanguage('vi');
+  });
+});
+
+describe('Market Sensor Suite Generators', () => {
+  registerEsp32Blocks();
+
+  it('generates zero-dependency MicroPython for I2C, 1-Wire, ADC, and Digital sensors', () => {
+    const devkit = setActiveBoard('esp32-devkit');
+    const ws = new Blockly.Workspace();
+    const sensorTypes = [
+      'esp32_dht_read',
+      'esp32_ultrasonic_read',
+      'esp32_ds18b20_read',
+      'esp32_bmp280_read',
+      'esp32_soil_moisture_read',
+      'esp32_water_level_read',
+      'esp32_ldr_read',
+      'esp32_bh1750_read',
+      'esp32_pir_motion',
+      'esp32_ir_obstacle',
+      'esp32_touch_sensor',
+      'esp32_vibration_sensor',
+      'esp32_gas_sensor_read',
+      'esp32_flame_detected',
+      'esp32_sound_read',
+      'esp32_mpu6050_read',
+      'esp32_magnetic_detected',
+      'esp32_joystick_read',
+      // 28 additional market sensors (total 46 distinct sensor blocks)
+      'esp32_aht20_read',
+      'esp32_sht3x_read',
+      'esp32_lm35_read',
+      'esp32_ntc_read',
+      'esp32_max6675_read',
+      'esp32_tds_read',
+      'esp32_ph_read',
+      'esp32_turbidity_read',
+      'esp32_water_flow_read',
+      'esp32_uv_read',
+      'esp32_tcs34725_read',
+      'esp32_apds9960_prox',
+      'esp32_vl53l0x_read',
+      'esp32_sharp_ir_read',
+      'esp32_radar_motion',
+      'esp32_hx711_read',
+      'esp32_fsr_read',
+      'esp32_encoder_read',
+      'esp32_ccs811_read',
+      'esp32_dust_pm25_read',
+      'esp32_adxl345_read',
+      'esp32_qmc5883_read',
+      'esp32_gps_read',
+      'esp32_ina219_read',
+      'esp32_acs712_read',
+      'esp32_voltage_read',
+      'esp32_max30102_read',
+      'esp32_ir_recv_active',
+    ];
+
+    // Wrap each sensor inside a serial_print statement so workspaceToCode emits all definitions & calls
+    const blocks = sensorTypes.map((type, idx) => ({
+      type: 'esp32_serial_print',
+      x: 20,
+      y: idx * 40,
+      inputs: {
+        TEXT: { block: { type } },
+      },
+    }));
+
+    Blockly.serialization.workspaces.load({ blocks: { languageVersion: 0, blocks } }, ws);
+    const code = generateMicroPythonCode(ws, devkit, 'vi');
+
+    const uno = setActiveBoard('arduino-uno');
+    const cppCode = generateBoardCode(ws, uno, 'en');
+    ws.dispose();
+    setActiveBoard('esp32-devkit');
+
+    expect(code).toContain('import onewire');
+    expect(code).toContain('import ds18x20');
+    expect(code).toContain('from machine import SoftI2C');
+    expect(code).toContain('_read_bmp280(');
+    expect(code).toContain('_read_bh1750(');
+    expect(code).toContain('_read_mpu6050(');
+    expect(code).toContain('_read_aht20(');
+    expect(code).toContain('_read_hx711(');
+    expect(code).toContain('_read_gps(');
+    expect(code).toContain('_read_ina219(');
+    expect(code).toContain('_read_max30102(');
+
+    expect(cppCode).toContain('readAHT20(');
+    expect(cppCode).toContain('readHX711(');
+    expect(cppCode).toContain('readINA219(');
+    expect(cppCode).toContain('readMAX30102(');
+  });
+});
+
+describe('Wireless Wi-Fi OTA (WebREPL)', () => {
+  it('builds safe boot.py provisioning script for both Router STA and Independent Direct AP Hotspot', () => {
+    const staScript = buildWirelessBootPy('Lab_"2.4G"', 'pass1234');
+    expect(staScript).toContain('import network, time, webrepl');
+    expect(staScript).toContain('_wlan.connect("Lab_\\"2.4G\\"", "pass1234")');
+    expect(staScript).toContain('webrepl.start()');
+    expect(staScript).toContain('print("[OTA_IP]", _wlan.ifconfig()[0])');
+
+    const apScript = buildWirelessBootPy({
+      mode: 'ap',
+      apSsid: 'SMLAB-ROBOT-01',
+      apPassword: 'robotpassword',
+    });
+    expect(apScript).toContain('network.AP_IF');
+    expect(apScript).toContain('SMLAB-ROBOT-01');
+    expect(apScript).toContain('print("[OTA_IP]", _ap.ifconfig()[0])');
+    expect(apScript).toContain('webrepl.start()');
+  });
+
+  it('rejects missing IP or short WebREPL password', async () => {
+    const client = new WebReplClient();
+    await expect(client.connect({ host: '', password: '1234' })).rejects.toThrow();
+    await expect(client.connect({ host: '192.168.1.50', password: '12' })).rejects.toThrow();
+  });
+});
+
+describe('OLED SSD1306 & I2C LCD Generators', () => {
+  registerEsp32Blocks();
+
+  it('generates zero-dependency MicroPython SSD1306 framebuf and PCF8574 LCD drivers, plus Arduino C++ equivalents', () => {
+    const displaySample = SAMPLE_PROJECTS.find((s) => s.id === 'oled-lcd-display')!;
+    expect(displaySample).toBeDefined();
+
+    // MicroPython on ESP32 DevKit
+    const devkit = setActiveBoard('esp32-devkit');
+    const wsPy = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(displaySample.buildWorkspaceState(devkit), wsPy);
+    const pyCode = generateBoardCode(wsPy, devkit, 'vi');
+    wsPy.dispose();
+
+    expect(pyCode).toContain('import framebuf');
+    expect(pyCode).toContain('class _SSD1306:');
+    expect(pyCode).toContain('class _LcdI2c:');
+    expect(pyCode).toContain('_get_oled().text(');
+    expect(pyCode).toContain('_get_lcd().print_at(');
+
+    // Arduino C++ on Arduino Uno
+    const uno = setActiveBoard('arduino-uno');
+    const wsCpp = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(displaySample.buildWorkspaceState(uno), wsCpp);
+    const cppCode = generateBoardCode(wsCpp, uno, 'en');
+    wsCpp.dispose();
+
+    expect(cppCode).toContain('#include <Adafruit_SSD1306.h>');
+    expect(cppCode).toContain('#include <LiquidCrystal_I2C.h>');
+    expect(cppCode).toContain('oled.setCursor(');
+    expect(cppCode).toContain('lcd.setCursor(');
+  });
+});
+
+describe('Automatic Circuit Wiring Diagram Extractor', () => {
+  it('extracts board-aware pin connections for I2C displays, ultrasonic HC-SR04, and UART GPS', () => {
+    const devkit = getBoardById('esp32-devkit');
+    const uno = getBoardById('arduino-uno');
+
+    const state = {
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'esp32_on_start',
+            inputs: {
+              DO: {
+                block: {
+                  type: 'esp32_oled_init',
+                  fields: { SIZE: '128x64', ADDR: '0x3C' },
+                  next: {
+                    block: {
+                      type: 'esp32_ultrasonic_read',
+                      fields: { TRIG: '4', ECHO: '5' },
+                      next: {
+                        block: {
+                          type: 'esp32_gps_read',
+                          fields: { RX: '16', TX: '17', METRIC: 'LAT' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    const espMods = extractWiringConnections(state, devkit, 'vi');
+    expect(espMods.length).toBe(3);
+    expect(espMods[0]?.wires.some((w) => w.modulePin === 'SDA' && w.mcuPin === 'GPIO 21')).toBe(true);
+    expect(espMods[1]?.wires.some((w) => w.modulePin === 'TRIG' && w.mcuPin === 'GPIO 4')).toBe(true);
+    expect(espMods[2]?.wires.some((w) => w.modulePin === 'TX (GPS)' && w.mcuPin === 'GPIO 16 (RX)')).toBe(
+      true,
+    );
+
+    const unoMods = extractWiringConnections(state, uno, 'en');
+    expect(unoMods[0]?.wires.some((w) => w.modulePin === 'SDA' && w.mcuPin === 'A4')).toBe(true);
+    expect(unoMods[1]?.wires.some((w) => w.modulePin === 'TRIG' && w.mcuPin === 'D4')).toBe(true);
+  });
+});
+
+describe('Wokwi Circuit Workbench Mapper & Simulator', () => {
+  it('maps boards & modules to @wokwi/elements tags and resolves real pin coordinates', () => {
+    expect(getWokwiBoardTag(getBoardById('esp32-devkit'))).toBe('wokwi-esp32-devkit-v1');
+    expect(getWokwiBoardTag(getBoardById('arduino-uno'))).toBe('wokwi-arduino-uno');
+
+    const devkit = getBoardById('esp32-devkit');
+    const mods = extractWiringConnections(
+      SAMPLE_PROJECTS.find((s) => s.id === 'oled-lcd-display')!.buildWorkspaceState(devkit),
+      devkit,
+      'en',
+    );
+    expect(mapModuleToWokwiTag(mods[0]).tag).toBe('wokwi-ssd1306');
+    expect(mapModuleToWokwiTag(mods[1]).tag).toBe('wokwi-lcd1602');
+
+    const mockEspPins = [
+      { name: '3V3', x: 101, y: 158, signals: [] },
+      { name: 'GND.1', x: 101, y: 149, signals: [] },
+      { name: 'D21', x: 101, y: 63, signals: [] },
+      { name: 'D22', x: 101, y: 34, signals: [] },
+    ];
+    expect(resolveMcuElementPin(mockEspPins, 'GPIO 21', 'i2c_sda')?.name).toBe('D21');
+    expect(resolveMcuElementPin(mockEspPins, '3.3V', 'power')?.name).toBe('3V3');
+    expect(resolveMcuElementPin(mockEspPins, 'GND', 'ground')?.name).toBe('GND.1');
+
+    const mockOledPins = [
+      { name: 'DATA', x: 36.5, y: 12.5, signals: [] },
+      { name: 'CLK', x: 45.5, y: 12.5, signals: [] },
+      { name: '3V3', x: 83.5, y: 12.5, signals: [] },
+      { name: 'GND', x: 103.5, y: 12.5, signals: [] },
+    ];
+    expect(
+      resolveModuleElementPin(mockOledPins, {
+        modulePin: 'SDA',
+        mcuPin: 'GPIO 21',
+        role: 'i2c_sda',
+        color: '#0284C7',
+      })?.name,
+    ).toBe('DATA');
+  });
+
+  it('executes Blockly simulation steps for LED and Serial output cleanly', async () => {
+    const sim = new BlocklyCircuitSimulator();
+    const leds: boolean[] = [];
+    const logs: string[] = [];
+
+    const state = {
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'esp32_on_start',
+            inputs: {
+              DO: {
+                block: {
+                  type: 'esp32_builtin_led',
+                  fields: { STATE: 'ON' },
+                  next: {
+                    block: {
+                      type: 'esp32_serial_print',
+                      inputs: { TEXT: { shadow: { type: 'text', fields: { TEXT: 'Hello Wokwi!' } } } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        ],
+      },
+    };
+
+    await sim.start(state, {
+      onBuiltinLed: (on) => leds.push(on),
+      onPinOutput: () => {},
+      onServoAngle: () => {},
+      onOledUpdate: () => {},
+      onLcdUpdate: () => {},
+      onSerialPrint: (line) => logs.push(line),
+      getEnv: () => ({
+        temperature: 25,
+        humidity: 60,
+        distanceCm: 20,
+        lightPercent: 50,
+        soilPercent: 50,
+        gasPercent: 10,
+        motionDetected: false,
+        flameDetected: false,
+        buttonPressed: false,
+        potentiometerRaw: 512,
+      }),
+    });
+
+    expect(leds).toEqual([true]);
+    expect(logs).toEqual(['Hello Wokwi!\r\n']);
+  });
+});
+
+describe('Verified MicroPython Raw REPL Handshake', () => {
+  function createMockTransport(autoRespondMicroPython: boolean): ReplTransport & { written: string[] } {
+    const listeners = new Set<DataListener>();
+    const written: string[] = [];
+    const emit = (s: string) => listeners.forEach((fn) => fn(s));
+
+    return {
+      mode: 'usb',
+      written,
+      getStatus: () => 'connected',
+      isConnected: () => true,
+      setStatus: () => {},
+      onData: (fn) => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
+      },
+      writeBytes: async (bytes) => {
+        const str = String.fromCharCode(...bytes);
+        written.push(str);
+        if (!autoRespondMicroPython) return;
+        if (bytes.includes(0x01)) {
+          setTimeout(() => emit('raw REPL; CTRL-B to exit\r\n>'), 10);
+        } else if (bytes.includes(0x04)) {
+          setTimeout(() => emit('OK\x04\x04>'), 10);
+        }
+      },
+      writeText: async (text) => {
+        written.push(text);
+      },
+      disconnect: async () => {},
+    };
+  }
+
+  it('verifies Raw REPL handshake & EOT markers when uploading main.py', async () => {
+    const transport = createMockTransport(true);
+    const repl = new MicroPythonRepl(transport);
+    await repl.uploadMainPy('print("ok")');
+    expect(transport.written.some((w) => w.includes('open("main.py", "wb")'))).toBe(true);
+  });
+
+  it('throws NoMicroPythonError when connected ESP32 lacks MicroPython firmware', async () => {
+    const silentTransport = createMockTransport(false);
+    const repl = new MicroPythonRepl(silentTransport);
+    await expect(repl.uploadMainPy('print("ok")')).rejects.toBeInstanceOf(NoMicroPythonError);
+  }, 10000);
+});

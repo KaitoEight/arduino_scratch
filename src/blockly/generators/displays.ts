@@ -1,0 +1,160 @@
+import { Order, pythonGenerator } from 'blockly/python';
+import { formatMicroPythonPin, getActiveBoard } from '../../boards';
+
+function addDef(name: string, code: string): void {
+  const defs = (pythonGenerator as unknown as { definitions_: Record<string, string> }).definitions_;
+  if (defs && !defs[name]) {
+    defs[name] = code;
+  }
+}
+
+function ensureI2c(): void {
+  const board = getActiveBoard();
+  addDef('import_pin', 'from machine import Pin');
+  addDef('import_softi2c', 'from machine import SoftI2C');
+  addDef(
+    'i2c_default',
+    `_i2c = SoftI2C(scl=Pin(${formatMicroPythonPin(board.defaultI2c.scl)}), sda=Pin(${formatMicroPythonPin(board.defaultI2c.sda)}), freq=400000)`,
+  );
+}
+
+function ensureOledDriver(): void {
+  ensureI2c();
+  addDef('import_framebuf', 'import framebuf');
+  addDef(
+    'driver_ssd1306',
+    [
+      'class _SSD1306:',
+      '  def __init__(self, w, h, i2c, addr=0x3C):',
+      '    self.w, self.h, self.i2c, self.addr = w, h, i2c, addr',
+      '    self.pages = h // 8',
+      '    self.buf = bytearray(self.pages * w)',
+      '    self.fb = framebuf.FrameBuffer(self.buf, w, h, framebuf.MONO_VLSB)',
+      '    for c in (0xAE, 0x20, 0x00, 0x40, 0xA1, 0xC8, 0xDA, 0x02 if h == 32 else 0x12, 0x81, 0xCF, 0xA4, 0xA6, 0xD5, 0x80, 0x8D, 0x14, 0xAF):',
+      '      self.cmd(c)',
+      '    self.fill(0); self.show()',
+      '  def cmd(self, c): self.i2c.writeto(self.addr, bytearray([0x80, c]))',
+      '  def fill(self, c): self.fb.fill(c)',
+      '  def text(self, s, x, y, c=1): self.fb.text(str(s), int(x), int(y), c)',
+      '  def line(self, x1, y1, x2, y2, c=1): self.fb.line(int(x1), int(y1), int(x2), int(y2), c)',
+      '  def rect(self, x, y, w, h, c=1): self.fb.rect(int(x), int(y), int(w), int(h), c)',
+      '  def fill_rect(self, x, y, w, h, c=1): self.fb.fill_rect(int(x), int(y), int(w), int(h), c)',
+      '  def invert(self, v): self.cmd(0xA7 if v else 0xA6)',
+      '  def show(self):',
+      '    for c in (0x21, 0, self.w - 1, 0x22, 0, self.pages - 1): self.cmd(c)',
+      '    self.i2c.writeto(self.addr, b"\\x40" + self.buf)',
+      '_oled = None',
+      'def _get_oled():',
+      '  global _oled',
+      '  if _oled is None: _oled = _SSD1306(128, 64, _i2c, 0x3C)',
+      '  return _oled',
+    ].join('\n'),
+  );
+}
+
+function ensureLcdDriver(): void {
+  ensureI2c();
+  addDef('import_time', 'import time');
+  addDef(
+    'driver_lcd_i2c',
+    [
+      'class _LcdI2c:',
+      '  def __init__(self, i2c, addr=0x27, cols=16, rows=2):',
+      '    self.i2c, self.addr, self.cols, self.rows, self.bl = i2c, addr, cols, rows, 0x08',
+      '    time.sleep_ms(20)',
+      '    for v in (0x30, 0x30, 0x30, 0x20): self._w4(v); time.sleep_ms(5)',
+      '    for c in (0x28, 0x0C, 0x06, 0x01): self.cmd(c)',
+      '    time.sleep_ms(2)',
+      '  def _w4(self, d):',
+      '    self.i2c.writeto(self.addr, bytearray([d | self.bl | 0x04]))',
+      '    self.i2c.writeto(self.addr, bytearray([(d | self.bl) & ~0x04]))',
+      '  def _send(self, v, mode):',
+      '    self._w4((v & 0xF0) | mode); self._w4(((v << 4) & 0xF0) | mode)',
+      '  def cmd(self, c): self._send(c, 0)',
+      '  def clear(self): self.cmd(0x01); time.sleep_ms(2)',
+      '  def backlight(self, on):',
+      '    self.bl = 0x08 if on else 0x00',
+      '    self.i2c.writeto(self.addr, bytearray([self.bl]))',
+      '  def print_at(self, s, row=0, col=0):',
+      '    offs = (0x00, 0x40, self.cols, 0x40 + self.cols)',
+      '    r = max(0, min(self.rows - 1, int(row)))',
+      '    c = max(0, min(self.cols - 1, int(col)))',
+      '    self.cmd(0x80 | (offs[r] + c))',
+      '    for ch in str(s): self._send(ord(ch), 1)',
+      '_lcd = None',
+      'def _get_lcd():',
+      '  global _lcd',
+      '  if _lcd is None: _lcd = _LcdI2c(_i2c, 0x27, 16, 2)',
+      '  return _lcd',
+    ].join('\n'),
+  );
+}
+
+export function registerDisplayGenerators(): void {
+  // --- OLED SSD1306 ---
+  pythonGenerator.forBlock['esp32_oled_init'] = (block) => {
+    ensureOledDriver();
+    const size = block.getFieldValue('SIZE');
+    const addr = block.getFieldValue('ADDR');
+    const height = size === '128x32' ? 32 : 64;
+    return `_oled = _SSD1306(128, ${height}, _i2c, ${addr})\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_oled_text'] = (block, generator) => {
+    ensureOledDriver();
+    const text = generator.valueToCode(block, 'TEXT', Order.NONE) || '""';
+    const x = generator.valueToCode(block, 'X', Order.NONE) || '0';
+    const y = generator.valueToCode(block, 'Y', Order.NONE) || '0';
+    return `_get_oled().text(${text}, ${x}, ${y})\n_get_oled().show()\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_oled_shape'] = (block, generator) => {
+    ensureOledDriver();
+    const shape = block.getFieldValue('SHAPE');
+    const x1 = generator.valueToCode(block, 'X1', Order.NONE) || '0';
+    const y1 = generator.valueToCode(block, 'Y1', Order.NONE) || '0';
+    const x2 = generator.valueToCode(block, 'X2', Order.NONE) || '32';
+    const y2 = generator.valueToCode(block, 'Y2', Order.NONE) || '16';
+    const fn = shape === 'LINE' ? 'line' : shape === 'FILL_RECT' ? 'fill_rect' : 'rect';
+    return `_get_oled().${fn}(${x1}, ${y1}, ${x2}, ${y2})\n_get_oled().show()\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_oled_clear'] = () => {
+    ensureOledDriver();
+    return `_get_oled().fill(0)\n_get_oled().show()\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_oled_invert'] = (block) => {
+    ensureOledDriver();
+    const inv = block.getFieldValue('INV');
+    return `_get_oled().invert(${inv})\n`;
+  };
+
+  // --- LCD 1602 / 2004 (I2C) ---
+  pythonGenerator.forBlock['esp32_lcd_init'] = (block) => {
+    ensureLcdDriver();
+    const size = block.getFieldValue('SIZE');
+    const addr = block.getFieldValue('ADDR');
+    const [cols, rows] = size === '20x4' ? [20, 4] : [16, 2];
+    return `_lcd = _LcdI2c(_i2c, ${addr}, ${cols}, ${rows})\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd_print'] = (block, generator) => {
+    ensureLcdDriver();
+    const text = generator.valueToCode(block, 'TEXT', Order.NONE) || '""';
+    const row = generator.valueToCode(block, 'ROW', Order.NONE) || '0';
+    const col = generator.valueToCode(block, 'COL', Order.NONE) || '0';
+    return `_get_lcd().print_at(${text}, ${row}, ${col})\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd_clear'] = () => {
+    ensureLcdDriver();
+    return `_get_lcd().clear()\n`;
+  };
+
+  pythonGenerator.forBlock['esp32_lcd_backlight'] = (block) => {
+    ensureLcdDriver();
+    const state = block.getFieldValue('STATE');
+    return `_get_lcd().backlight(${state === '1' ? 'True' : 'False'})\n`;
+  };
+}

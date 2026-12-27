@@ -1,0 +1,100 @@
+@import "tailwindcss";
+
+:root {
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --lab-ground: #f5f6f4;
+  --lab-surface: #ffffff;
+  --lab-border: #e2e5e0;
+  --lab-ink: #141615;
+  --lab-muted: #5c615e;
+  --lab-accent: #0f766e;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  background-color: var(--lab-ground);
+  color: var(--lab-ink);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono) !important;
+}
+
+/* Precision Blockly chrome overrides */
+.blocklyToolboxDiv {
+  background-color: #fafbf9 !important;
+  border-right: 1px solid var(--lab-border) !important;
+  padding: 6px 0 !important;
+  min-width: 210px !important;
+  overflow-y: auto !important;
+}
+
+.blocklyTreeRow {
+  height: 32px !important;
+  line-height: 32px !important;
+  margin: 2px 8px !important;
+  border-radius: 6px !important;
+  padding-left: 8px !important;
+  padding-right: 10px !important;
+  transition: background-color 120ms ease;
+}
+
+.blocklyTreeRow:hover {
+  background-color: #eef0ec !important;
+}
+
+.blocklyTreeSelected {
+  background-color: #e6eae5 !important;
+}
+
+.blocklyTreeSelected .blocklyTreeLabel {
+  color: #141615 !important;
+  font-weight: 600 !important;
+}
+
+.blocklyTreeLabel {
+  font-family: var(--font-sans) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: #2f3331 !important;
+  letter-spacing: -0.005em !important;
+}
+
+.blocklyFlyoutBackground {
+  fill: #f6f7f5 !important;
+  fill-opacity: 0.98 !important;
+}
+
+.blocklyMainBackground {
+  stroke: none !important;
+}
+
+.blocklyFlyoutLabelText {
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  fill: #646a66 !important;
+}
+
+/* CodeMirror font alignment */
+.cm-editor {
+  font-family: var(--font-mono) !important;
+  font-size: 12.5px !important;
+  line-height: 1.6 !important;
+  background-color: #ffffff !important;
+}
+
+.cm-gutters {
+  background-color: #fafbf9 !important;
+  border-right: 1px solid #eceee9 !important;
+  color: #9ca39e !important;
+}

@@ -1,0 +1,285 @@
+import type { ElementPin } from '@wokwi/elements';
+import type { BoardConfig } from '../boards';
+import type { ConnectedModule, PinWire, WireRole } from '../wiring/extractConnections';
+
+export interface WokwiPartInstance {
+  id: string;
+  tag: string;
+  label: string;
+  x: number;
+  y: number;
+  attrs?: Record<string, string>;
+  sourceModule?: ConnectedModule;
+  isCustomBreakout?: boolean;
+  breakoutPins?: string[];
+}
+
+export interface WokwiWireConnection {
+  id: string;
+  fromPartId: string;
+  fromPin: string;
+  toPartId: string;
+  toPin: string;
+  color: string;
+  isAuto?: boolean;
+}
+
+export interface CatalogPartDef {
+  typeId: string;
+  tag: string;
+  label: { vi: string; en: string };
+  attrs?: Record<string, string>;
+}
+
+export const WOKWI_PART_CATALOG: CatalogPartDef[] = [
+  { typeId: 'led-red', tag: 'wokwi-led', label: { vi: 'Đèn LED Đỏ', en: 'Red LED' }, attrs: { color: 'red' } },
+  { typeId: 'led-green', tag: 'wokwi-led', label: { vi: 'Đèn LED Xanh lá', en: 'Green LED' }, attrs: { color: 'green' } },
+  { typeId: 'pushbutton', tag: 'wokwi-pushbutton', label: { vi: 'Nút nhấn', en: 'Pushbutton' }, attrs: { color: 'green' } },
+  { typeId: 'potentiometer', tag: 'wokwi-potentiometer', label: { vi: 'Biến trở xoay', en: 'Potentiometer' } },
+  { typeId: 'servo', tag: 'wokwi-servo', label: { vi: 'Động cơ Servo', en: 'Servo Motor' } },
+  { typeId: 'hc-sr04', tag: 'wokwi-hc-sr04', label: { vi: 'Siêu âm HC-SR04', en: 'HC-SR04 Ultrasonic' } },
+  { typeId: 'dht22', tag: 'wokwi-dht22', label: { vi: 'Cảm biến DHT22', en: 'DHT22 Temp/Hum' } },
+  { typeId: 'ssd1306', tag: 'wokwi-ssd1306', label: { vi: 'Màn hình OLED SSD1306', en: 'SSD1306 OLED' } },
+  { typeId: 'lcd1602', tag: 'wokwi-lcd1602', label: { vi: 'Màn hình LCD 1602 I2C', en: 'LCD 1602 I2C' }, attrs: { pins: 'i2c' } },
+  { typeId: 'pir', tag: 'wokwi-pir-motion-sensor', label: { vi: 'Chuyển động PIR', en: 'PIR Motion Sensor' } },
+  { typeId: 'ldr', tag: 'wokwi-photoresistor-sensor', label: { vi: 'Quang trở LDR', en: 'Photoresistor LDR' } },
+  { typeId: 'mpu6050', tag: 'wokwi-mpu6050', label: { vi: 'Gia tốc MPU6050', en: 'MPU6050 IMU' } },
+  { typeId: 'buzzer', tag: 'wokwi-buzzer', label: { vi: 'Còi Buzzer', en: 'Piezo Buzzer' } },
+  { typeId: 'neopixel-ring', tag: 'wokwi-neopixel-ring', label: { vi: 'Vòng LED NeoPixel', en: 'NeoPixel Ring' }, attrs: { pixels: '12' } },
+  { typeId: 'joystick', tag: 'wokwi-analog-joystick', label: { vi: 'Cần gạt Joystick', en: 'Analog Joystick' } },
+  { typeId: 'keypad', tag: 'wokwi-membrane-keypad', label: { vi: 'Bàn phím ma trận 4x4', en: '4x4 Membrane Keypad' } },
+];
+
+export function getWokwiBoardTag(board: BoardConfig): string {
+  if (board.id === 'arduino-uno' || board.id === 'arduino-uno-r4') return 'wokwi-arduino-uno';
+  if (board.id === 'arduino-nano') return 'wokwi-arduino-nano';
+  if (board.id === 'arduino-mega') return 'wokwi-arduino-mega';
+  if (board.group === 'rp2' || board.group === 'stm32') return 'wokwi-nano-rp2040-connect';
+  return 'wokwi-esp32-devkit-v1';
+}
+
+export function mapModuleToWokwiTag(mod: ConnectedModule): {
+  tag: string;
+  attrs?: Record<string, string>;
+  isCustomBreakout?: boolean;
+} {
+  const t = mod.blockType;
+  if (t.startsWith('esp32_oled_')) return { tag: 'wokwi-ssd1306' };
+  if (t === 'esp32_lcd_init' && mod.title.includes('2004')) {
+    return { tag: 'wokwi-lcd2004', attrs: { pins: 'i2c' } };
+  }
+  if (t.startsWith('esp32_lcd_')) return { tag: 'wokwi-lcd1602', attrs: { pins: 'i2c' } };
+  if (t === 'esp32_servo_angle') return { tag: 'wokwi-servo' };
+  if (t === 'esp32_ultrasonic_read') return { tag: 'wokwi-hc-sr04' };
+  if (t === 'esp32_dht_read' || t === 'esp32_aht20_read' || t === 'esp32_sht3x_read') {
+    return { tag: 'wokwi-dht22' };
+  }
+  if (t === 'esp32_button_pressed') return { tag: 'wokwi-pushbutton', attrs: { color: 'green' } };
+  if (t === 'esp32_digital_write' || t === 'esp32_pwm_write') {
+    return { tag: 'wokwi-led', attrs: { color: 'red' } };
+  }
+  if (t === 'esp32_adc_read') return { tag: 'wokwi-potentiometer' };
+  if (t === 'esp32_ldr_read' || t === 'esp32_bh1750_read' || t === 'esp32_uv_read') {
+    return { tag: 'wokwi-photoresistor-sensor' };
+  }
+  if (t === 'esp32_pir_motion' || t === 'esp32_radar_motion') {
+    return { tag: 'wokwi-pir-motion-sensor' };
+  }
+  if (t === 'esp32_ntc_read' || t === 'esp32_ds18b20_read' || t === 'esp32_lm35_read') {
+    return { tag: 'wokwi-ntc-temperature-sensor' };
+  }
+  if (t === 'esp32_flame_detected') return { tag: 'wokwi-flame-sensor' };
+  if (t === 'esp32_gas_sensor_read' || t === 'esp32_ccs811_read' || t === 'esp32_dust_pm25_read') {
+    return { tag: 'wokwi-gas-sensor' };
+  }
+  if (t === 'esp32_sound_read') return { tag: 'wokwi-big-sound-sensor' };
+  if (t === 'esp32_mpu6050_read' || t === 'esp32_adxl345_read' || t === 'esp32_qmc5883_read') {
+    return { tag: 'wokwi-mpu6050' };
+  }
+  if (t === 'esp32_hx711_read') return { tag: 'wokwi-hx711' };
+  if (t === 'esp32_encoder_read') return { tag: 'wokwi-ky-040' };
+  if (t === 'esp32_joystick_read') return { tag: 'wokwi-analog-joystick' };
+  if (t === 'esp32_max30102_read') return { tag: 'wokwi-heart-beat-sensor' };
+  if (t === 'esp32_ir_recv_active' || t === 'esp32_ir_obstacle') {
+    return { tag: 'wokwi-ir-receiver' };
+  }
+  if (t === 'esp32_vibration_sensor' || t === 'esp32_magnetic_detected') {
+    return { tag: 'wokwi-tilt-switch' };
+  }
+  return { tag: 'custom-breakout', isCustomBreakout: true };
+}
+
+export function buildAutoLayoutParts(
+  modules: ConnectedModule[],
+  existingPositions?: Map<string, { x: number; y: number }>,
+): WokwiPartInstance[] {
+  const externalModules = modules.filter((m) => m.id !== 'builtin_led');
+  const slots = [
+    { x: 380, y: 40 },
+    { x: 380, y: 215 },
+    { x: 615, y: 40 },
+    { x: 615, y: 215 },
+    { x: 110, y: 315 },
+    { x: 380, y: 375 },
+    { x: 615, y: 375 },
+    { x: 830, y: 40 },
+    { x: 830, y: 215 },
+  ];
+
+  return externalModules.map((mod, idx) => {
+    const mapped = mapModuleToWokwiTag(mod);
+    const saved = existingPositions?.get(mod.id);
+    const slot = slots[idx % slots.length];
+    const rowShift = Math.floor(idx / slots.length) * 40;
+    return {
+      id: mod.id,
+      tag: mapped.tag,
+      label: mod.title,
+      x: saved?.x ?? slot.x + rowShift,
+      y: saved?.y ?? slot.y + rowShift,
+      attrs: mapped.attrs,
+      sourceModule: mod,
+      isCustomBreakout: mapped.isCustomBreakout,
+      breakoutPins: mod.wires.map((w) => w.modulePin),
+    };
+  });
+}
+
+function stripPinDecorations(raw: string): string {
+  return raw.replace(/\s*\(.*?\)\s*/g, '').trim();
+}
+
+export function resolveMcuElementPin(pinInfo: ElementPin[], mcuPinLabel: string, role: WireRole): ElementPin | null {
+  if (!pinInfo || pinInfo.length === 0) return null;
+  const clean = stripPinDecorations(mcuPinLabel).toUpperCase();
+
+  if (role === 'power' || clean === '3.3V' || clean === '5V' || clean === 'VCC') {
+    const want5V = clean === '5V';
+    const exact = pinInfo.find((p) =>
+      want5V
+        ? ['5V', 'VIN', 'VBUS'].includes(p.name.toUpperCase())
+        : ['3V3', '3.3V', 'VCC', '5V', 'VIN'].includes(p.name.toUpperCase()),
+    );
+    if (exact) return exact;
+    return (
+      pinInfo.find((p) => p.signals?.some((s) => s.type === 'power' && s.signal === 'VCC')) ??
+      pinInfo[0]
+    );
+  }
+
+  if (role === 'ground' || clean === 'GND') {
+    return (
+      pinInfo.find((p) => p.name.toUpperCase().startsWith('GND')) ??
+      pinInfo.find((p) => p.signals?.some((s) => s.type === 'power' && s.signal === 'GND')) ??
+      pinInfo[0]
+    );
+  }
+
+  if (role === 'i2c_sda') {
+    const bySig = pinInfo.find((p) => p.signals?.some((s) => s.type === 'i2c' && s.signal === 'SDA'));
+    if (bySig) return bySig;
+  }
+  if (role === 'i2c_scl') {
+    const bySig = pinInfo.find((p) => p.signals?.some((s) => s.type === 'i2c' && s.signal === 'SCL'));
+    if (bySig) return bySig;
+  }
+
+  // Extract pin number or token: "GPIO 21" -> "21", "D13" -> "13", "GP4" -> "4", "A0" -> "A0"
+  const numMatch = clean.match(/^(?:GPIO\s*|GP|D|IO)?(\d+)$/);
+  if (numMatch) {
+    const n = numMatch[1];
+    const candidates = [`D${n}`, n, `GP${n}`, `IO${n}`];
+    if (n === '16') candidates.push('RX2');
+    if (n === '17') candidates.push('TX2');
+    if (n === '36') candidates.push('VP', 'A0');
+    if (n === '39') candidates.push('VN', 'A3');
+    if (n === '1') candidates.push('TX0', 'TX');
+    if (n === '3') candidates.push('RX0', 'RX');
+
+    for (const c of candidates) {
+      const found = pinInfo.find((p) => p.name.toUpperCase() === c || p.name.toUpperCase().startsWith(`${c}.`));
+      if (found) return found;
+    }
+  }
+
+  // Analog or named pins like A0..A7, PC13
+  const direct = pinInfo.find(
+    (p) => p.name.toUpperCase() === clean || p.name.toUpperCase().startsWith(`${clean}.`),
+  );
+  if (direct) return direct;
+
+  return pinInfo[0];
+}
+
+export function resolveModuleElementPin(
+  pinInfo: ElementPin[],
+  wire: PinWire,
+  signalIndex = 0,
+): ElementPin | null {
+  if (!pinInfo || pinInfo.length === 0) return null;
+  const target = stripPinDecorations(wire.modulePin).toUpperCase();
+
+  // 1. Exact name match
+  const exact = pinInfo.find((p) => p.name.toUpperCase() === target);
+  if (exact) return exact;
+
+  // 2. Role-based match
+  if (wire.role === 'power') {
+    return (
+      pinInfo.find((p) => ['VCC', '3V3', '5V', 'V+', 'VDD', 'VIN', '+'].includes(p.name.toUpperCase())) ??
+      pinInfo.find((p) => p.signals?.some((s) => s.type === 'power' && s.signal === 'VCC')) ??
+      pinInfo[0]
+    );
+  }
+
+  if (wire.role === 'ground') {
+    return (
+      pinInfo.find((p) => ['GND', 'C', '2.R', 'GND.1', '-'].includes(p.name.toUpperCase())) ??
+      pinInfo.find((p) => p.signals?.some((s) => s.type === 'power' && s.signal === 'GND')) ??
+      pinInfo[pinInfo.length - 1]
+    );
+  }
+
+  if (wire.role === 'i2c_sda') {
+    return (
+      pinInfo.find((p) => ['SDA', 'DATA', 'SDI'].includes(p.name.toUpperCase())) ??
+      pinInfo.find((p) => p.signals?.some((s) => s.type === 'i2c' && s.signal === 'SDA')) ??
+      pinInfo[0]
+    );
+  }
+
+  if (wire.role === 'i2c_scl') {
+    return (
+      pinInfo.find((p) => ['SCL', 'CLK', 'SCK'].includes(p.name.toUpperCase())) ??
+      pinInfo.find((p) => p.signals?.some((s) => s.type === 'i2c' && s.signal === 'SCL')) ??
+      pinInfo[0]
+    );
+  }
+
+  // 3. Common component pin aliases (LED 'A', Pushbutton '1.l', DHT 'SDA', Pot 'SIG', Sensor 'OUT'/'AO'/'DO')
+  const aliasMap: Record<string, string[]> = {
+    'IN / +': ['A', 'IN', 'SIG', 'DIN', '1'],
+    'PIN 1': ['1.L', '1', 'SIG', 'OUT'],
+    PWM: ['PWM', 'SIG', 'IN'],
+    DATA: ['SDA', 'DATA', 'OUT', 'SIG', 'DQ'],
+    TRIG: ['TRIG', 'TRG'],
+    ECHO: ['ECHO', 'ECH'],
+    'DT': ['DT', 'DOUT', 'DAT'],
+    'SCK': ['SCK', 'CLK'],
+    'CLK': ['CLK', 'SCK'],
+    'VRX / VRY': ['HORZ', 'VERT', 'SIG', 'OUT'],
+  };
+  const aliases = aliasMap[target] ?? ['SIG', 'OUT', 'AO', 'DO', 'SDA', 'A', '1.L', 'DAT'];
+  for (const a of aliases) {
+    const m = pinInfo.find((p) => p.name.toUpperCase() === a);
+    if (m) return m;
+  }
+
+  // 4. Fallback to Nth non-power, non-NC pin
+  const nonPower = pinInfo.filter(
+    (p) =>
+      !['VCC', 'GND', '3V3', '5V', 'V+', 'NC'].includes(p.name.toUpperCase()) &&
+      !p.signals?.some((s) => s.type === 'power'),
+  );
+  return nonPower[signalIndex % Math.max(1, nonPower.length)] ?? pinInfo[0];
+}

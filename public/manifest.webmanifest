@@ -1,0 +1,17 @@
+{
+  "name": "software.smlab — Visual Microcontroller IDE",
+  "short_name": "software.smlab",
+  "description": "Nền tảng lập trình kéo-thả & mô phỏng vi điều khiển độc lập (ESP32, Arduino, RP2040, STM32)",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F6F4",
+  "theme_color": "#0F766E",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

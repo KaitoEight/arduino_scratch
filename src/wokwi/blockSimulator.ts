@@ -1,0 +1,463 @@
+export interface SimulatedSensorEnvironment {
+  temperature: number;
+  humidity: number;
+  distanceCm: number;
+  lightPercent: number;
+  soilPercent: number;
+  gasPercent: number;
+  motionDetected: boolean;
+  flameDetected: boolean;
+  buttonPressed: boolean;
+  potentiometerRaw: number; // 0..1023
+}
+
+export interface SimulationCallbacks {
+  onBuiltinLed: (on: boolean) => void;
+  onPinOutput: (pin: string, dutyPercent: number) => void;
+  onServoAngle: (pin: string, angle: number) => void;
+  onOledUpdate: (ops: OledDrawOp[], inverted: boolean) => void;
+  onLcdUpdate: (lines: string[], backlight: boolean) => void;
+  onSerialPrint: (line: string) => void;
+  getEnv: () => SimulatedSensorEnvironment;
+}
+
+export type OledDrawOp =
+  | { kind: 'text'; text: string; x: number; y: number }
+  | { kind: 'line'; x1: number; y1: number; x2: number; y2: number }
+  | { kind: 'rect'; x: number; y: number; w: number; h: number; fill: boolean };
+
+interface BlockNode {
+  type?: string;
+  fields?: Record<string, unknown>;
+  inputs?: Record<string, { block?: BlockNode; shadow?: BlockNode }>;
+  next?: { block?: BlockNode };
+}
+
+function getInputNode(block: BlockNode, name: string): BlockNode | undefined {
+  const slot = block.inputs?.[name];
+  return slot?.block ?? slot?.shadow;
+}
+
+function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(10, ms));
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export class BlocklyCircuitSimulator {
+  private abortController: AbortController | null = null;
+  private running = false;
+
+  isRunning(): boolean {
+    return this.running;
+  }
+
+  stop(): void {
+    if (this.abortController) {
+      this.abortController.abort();
+      this.abortController = null;
+    }
+    this.running = false;
+  }
+
+  async start(workspaceState: Record<string, unknown>, cb: SimulationCallbacks): Promise<void> {
+    this.stop();
+    const controller = new AbortController();
+    this.abortController = controller;
+    this.running = true;
+    const { signal } = controller;
+
+    const vars = new Map<string, number | string | boolean>();
+    let oledOps: OledDrawOp[] = [];
+    let oledInverted = false;
+    let lcdCols = 16;
+    let lcdRows = 2;
+    let lcdLines = [' '.repeat(16), ' '.repeat(16)];
+    let lcdBacklight = true;
+    let stepBudget = 0;
+
+    const evalValue = async (node?: BlockNode): Promise<number | string | boolean> => {
+      if (!node || !node.type) return 0;
+      const env = cb.getEnv();
+      const f = (k: string, d = '') => String(node.fields?.[k] ?? d);
+
+      switch (node.type) {
+        case 'math_number':
+          return Number(node.fields?.['NUM'] ?? 0);
+        case 'text':
+          return String(node.fields?.['TEXT'] ?? '');
+        case 'logic_boolean':
+          return f('BOOL', 'TRUE') === 'TRUE';
+        case 'variables_get': {
+          const varField = node.fields?.['VAR'];
+          const key = typeof varField === 'object' && varField !== null && 'id' in varField
+            ? String((varField as { id: string }).id)
+            : String(varField ?? 'x');
+          return vars.get(key) ?? 0;
+        }
+        case 'math_arithmetic': {
+          const a = Number(await evalValue(getInputNode(node, 'A')));
+          const b = Number(await evalValue(getInputNode(node, 'B')));
+          const op = f('OP', 'ADD');
+          if (op === 'MINUS') return a - b;
+          if (op === 'MULTIPLY') return a * b;
+          if (op === 'DIVIDE') return b === 0 ? 0 : a / b;
+          if (op === 'POWER') return a ** b;
+          return a + b;
+        }
+        case 'math_round': {
+          const n = Number(await evalValue(getInputNode(node, 'NUM')));
+          const op = f('OP', 'ROUND');
+          if (op === 'ROUNDUP') return Math.ceil(n);
+          if (op === 'ROUNDDOWN') return Math.floor(n);
+          return Math.round(n);
+        }
+        case 'math_random_int': {
+          const low = Math.ceil(Number(await evalValue(getInputNode(node, 'FROM'))));
+          const high = Math.floor(Number(await evalValue(getInputNode(node, 'TO'))));
+          return Math.floor(Math.random() * (high - low + 1)) + low;
+        }
+        case 'text_join': {
+          const parts: string[] = [];
+          for (let i = 0; i < 8; i += 1) {
+            const child = getInputNode(node, `ADD${i}`);
+            if (child) parts.push(String(await evalValue(child)));
+          }
+          return parts.join('');
+        }
+        case 'text_length':
+          return String(await evalValue(getInputNode(node, 'VALUE'))).length;
+        case 'logic_compare': {
+          const a = await evalValue(getInputNode(node, 'A'));
+          const b = await evalValue(getInputNode(node, 'B'));
+          const op = f('OP', 'EQ');
+          if (op === 'EQ') return a === b;
+          if (op === 'NEQ') return a !== b;
+          if (op === 'LT') return Number(a) < Number(b);
+          if (op === 'LTE') return Number(a) <= Number(b);
+          if (op === 'GT') return Number(a) > Number(b);
+          return Number(a) >= Number(b);
+        }
+        case 'logic_operation': {
+          const a = Boolean(await evalValue(getInputNode(node, 'A')));
+          const b = Boolean(await evalValue(getInputNode(node, 'B')));
+          return f('OP', 'AND') === 'AND' ? a && b : a || b;
+        }
+        case 'logic_negate':
+          return !await evalValue(getInputNode(node, 'BOOL'));
+
+        // Hardware & Sensors
+        case 'esp32_button_pressed':
+        case 'esp32_touch_sensor':
+          return env.buttonPressed;
+        case 'esp32_digital_read':
+          return env.buttonPressed ? 1 : 0;
+        case 'esp32_adc_read': {
+          const mode = f('MODE', 'RAW');
+          if (mode === 'PERCENT') return Math.round((env.potentiometerRaw * 1000) / 1023) / 10;
+          return Math.round((env.potentiometerRaw * 4095) / 1023);
+        }
+        case 'esp32_joystick_read':
+          return Math.round(((env.potentiometerRaw - 512) * 100) / 512);
+        case 'esp32_dht_read':
+        case 'esp32_aht20_read':
+        case 'esp32_sht3x_read':
+          return f('METRIC', 'TEMP') === 'HUM' ? env.humidity : env.temperature;
+        case 'esp32_ds18b20_read':
+        case 'esp32_ntc_read':
+        case 'esp32_lm35_read':
+        case 'esp32_max6675_read':
+          return env.temperature;
+        case 'esp32_bmp280_read': {
+          const m = f('METRIC', 'TEMP');
+          if (m === 'PRESSURE') return 1013.2;
+          if (m === 'ALTITUDE') return 45.0;
+          return env.temperature;
+        }
+        case 'esp32_ultrasonic_read':
+        case 'esp32_sharp_ir_read':
+          return env.distanceCm;
+        case 'esp32_vl53l0x_read':
+          return env.distanceCm * 10;
+        case 'esp32_ldr_read':
+          return env.lightPercent;
+        case 'esp32_bh1750_read':
+          return Math.round(env.lightPercent * 10);
+        case 'esp32_soil_moisture_read':
+        case 'esp32_water_level_read':
+        case 'esp32_turbidity_read':
+          return env.soilPercent;
+        case 'esp32_gas_sensor_read':
+        case 'esp32_sound_read':
+        case 'esp32_fsr_read':
+          return env.gasPercent;
+        case 'esp32_pir_motion':
+        case 'esp32_radar_motion':
+        case 'esp32_vibration_sensor':
+          return env.motionDetected;
+        case 'esp32_flame_detected':
+        case 'esp32_ir_obstacle':
+        case 'esp32_magnetic_detected':
+        case 'esp32_ir_recv_active':
+          return env.flameDetected;
+        case 'esp32_wifi_is_connected':
+          return true;
+        case 'esp32_wifi_ip':
+          return '192.168.1.108';
+        default:
+          return env.temperature;
+      }
+    };
+
+    const execChain = async (startNode?: BlockNode): Promise<'break' | 'continue' | void> => {
+      let cur = startNode;
+      while (cur && cur.type) {
+        if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        stepBudget += 1;
+        // Yield every 40 synchronous steps so tight loops without sleep never freeze browser UI
+        if (stepBudget % 40 === 0) {
+          await sleepAbortable(25, signal);
+        }
+
+        const f = (k: string, d = '') => String(cur?.fields?.[k] ?? d);
+
+        switch (cur.type) {
+          case 'esp32_on_start':
+            await execChain(getInputNode(cur, 'DO'));
+            break;
+
+          case 'esp32_forever':
+            while (!signal.aborted) {
+              const flow = await execChain(getInputNode(cur, 'DO'));
+              if (flow === 'break') break;
+              // Automatic minimal yield if user forgot a sleep block inside Forever
+              await sleepAbortable(30, signal);
+            }
+            break;
+
+          case 'esp32_builtin_led':
+            cb.onBuiltinLed(f('STATE', 'ON') === 'ON');
+            break;
+
+          case 'esp32_digital_write': {
+            const pin = f('PIN', '2');
+            const high = f('LEVEL', '1') === '1';
+            cb.onPinOutput(pin, high ? 100 : 0);
+            break;
+          }
+
+          case 'esp32_pwm_write': {
+            const pin = f('PIN', '2');
+            const duty = Math.max(0, Math.min(100, Number(await evalValue(getInputNode(cur, 'DUTY')))));
+            cb.onPinOutput(pin, duty);
+            break;
+          }
+
+          case 'esp32_servo_angle': {
+            const pin = f('PIN', '4');
+            const angle = Math.max(0, Math.min(180, Number(await evalValue(getInputNode(cur, 'ANGLE')))));
+            cb.onServoAngle(pin, angle);
+            break;
+          }
+
+          case 'esp32_sleep_s': {
+            const sec = Number(await evalValue(getInputNode(cur, 'SEC')));
+            await sleepAbortable(sec * 1000, signal);
+            break;
+          }
+
+          case 'esp32_sleep_ms': {
+            const ms = Number(await evalValue(getInputNode(cur, 'MS')));
+            await sleepAbortable(ms, signal);
+            break;
+          }
+
+          case 'esp32_serial_print': {
+            const val = await evalValue(getInputNode(cur, 'TEXT'));
+            cb.onSerialPrint(`${String(val)}\r\n`);
+            break;
+          }
+
+          case 'esp32_wifi_connect': {
+            const ssid = String(await evalValue(getInputNode(cur, 'SSID')));
+            cb.onSerialPrint(`[Sim Wi-Fi] Connected to "${ssid}" -> IP 192.168.1.108\r\n`);
+            await sleepAbortable(200, signal);
+            break;
+          }
+
+          // OLED SSD1306
+          case 'esp32_oled_init':
+          case 'esp32_oled_clear':
+            oledOps = [];
+            cb.onOledUpdate(oledOps, oledInverted);
+            break;
+
+          case 'esp32_oled_invert':
+            oledInverted = f('INV', '0') === '1';
+            cb.onOledUpdate(oledOps, oledInverted);
+            break;
+
+          case 'esp32_oled_text': {
+            const text = String(await evalValue(getInputNode(cur, 'TEXT')));
+            const x = Number(await evalValue(getInputNode(cur, 'X')));
+            const y = Number(await evalValue(getInputNode(cur, 'Y')));
+            oledOps = [...oledOps, { kind: 'text', text, x, y }];
+            cb.onOledUpdate(oledOps, oledInverted);
+            break;
+          }
+
+          case 'esp32_oled_shape': {
+            const shape = f('SHAPE', 'RECT');
+            const x1 = Number(await evalValue(getInputNode(cur, 'X1')));
+            const y1 = Number(await evalValue(getInputNode(cur, 'Y1')));
+            const x2 = Number(await evalValue(getInputNode(cur, 'X2')));
+            const y2 = Number(await evalValue(getInputNode(cur, 'Y2')));
+            const op: OledDrawOp =
+              shape === 'LINE'
+                ? { kind: 'line', x1, y1, x2, y2 }
+                : { kind: 'rect', x: x1, y: y1, w: x2, h: y2, fill: shape === 'FILL_RECT' };
+            oledOps = [...oledOps, op];
+            cb.onOledUpdate(oledOps, oledInverted);
+            break;
+          }
+
+          // LCD 1602 / 2004
+          case 'esp32_lcd_init': {
+            const size = f('SIZE', '16x2');
+            lcdCols = size === '20x4' ? 20 : 16;
+            lcdRows = size === '20x4' ? 4 : 2;
+            lcdLines = Array.from({ length: lcdRows }, () => ' '.repeat(lcdCols));
+            cb.onLcdUpdate(lcdLines, lcdBacklight);
+            break;
+          }
+
+          case 'esp32_lcd_clear':
+            lcdLines = Array.from({ length: lcdRows }, () => ' '.repeat(lcdCols));
+            cb.onLcdUpdate(lcdLines, lcdBacklight);
+            break;
+
+          case 'esp32_lcd_backlight':
+            lcdBacklight = f('STATE', '1') === '1';
+            cb.onLcdUpdate(lcdLines, lcdBacklight);
+            break;
+
+          case 'esp32_lcd_print': {
+            const text = String(await evalValue(getInputNode(cur, 'TEXT')));
+            const row = Math.max(0, Math.min(lcdRows - 1, Math.floor(Number(await evalValue(getInputNode(cur, 'ROW'))))));
+            const col = Math.max(0, Math.min(lcdCols - 1, Math.floor(Number(await evalValue(getInputNode(cur, 'COL'))))));
+            const existing = (lcdLines[row] ?? '').padEnd(lcdCols, ' ');
+            const updated = (existing.slice(0, col) + text + existing.slice(col + text.length)).slice(0, lcdCols);
+            lcdLines = lcdLines.map((l, idx) => (idx === row ? updated : l));
+            cb.onLcdUpdate(lcdLines, lcdBacklight);
+            break;
+          }
+
+          // Control flow
+          case 'controls_if': {
+            let matched = false;
+            for (let i = 0; i < 10; i += 1) {
+              const condNode = getInputNode(cur, `IF${i}`);
+              if (!condNode) break;
+              if (await evalValue(condNode)) {
+                matched = true;
+                const res = await execChain(getInputNode(cur, `DO${i}`));
+                if (res) return res;
+                break;
+              }
+            }
+            if (!matched && cur.inputs?.['ELSE']) {
+              const res = await execChain(getInputNode(cur, 'ELSE'));
+              if (res) return res;
+            }
+            break;
+          }
+
+          case 'controls_repeat_ext': {
+            const times = Math.max(0, Math.floor(Number(await evalValue(getInputNode(cur, 'TIMES')))));
+            for (let i = 0; i < times; i += 1) {
+              const res = await execChain(getInputNode(cur, 'DO'));
+              if (res === 'break') break;
+            }
+            break;
+          }
+
+          case 'controls_whileUntil': {
+            const until = f('MODE', 'WHILE') === 'UNTIL';
+            while (!signal.aborted) {
+              const cond = Boolean(await evalValue(getInputNode(cur, 'BOOL')));
+              if (until ? cond : !cond) break;
+              const res = await execChain(getInputNode(cur, 'DO'));
+              if (res === 'break') break;
+              await sleepAbortable(20, signal);
+            }
+            break;
+          }
+
+          case 'controls_for': {
+            const varField = cur.fields?.['VAR'];
+            const key = typeof varField === 'object' && varField !== null && 'id' in varField
+              ? String((varField as { id: string }).id)
+              : String(varField ?? 'i');
+            const from = Number(await evalValue(getInputNode(cur, 'FROM')));
+            const to = Number(await evalValue(getInputNode(cur, 'TO')));
+            const by = Math.abs(Number(await evalValue(getInputNode(cur, 'BY'))) || 1);
+            const step = from <= to ? by : -by;
+            for (let v = from; from <= to ? v <= to : v >= to; v += step) {
+              vars.set(key, v);
+              const res = await execChain(getInputNode(cur, 'DO'));
+              if (res === 'break') break;
+            }
+            break;
+          }
+
+          case 'controls_flow_statements':
+            return f('FLOW', 'BREAK') === 'BREAK' ? 'break' : 'continue';
+
+          case 'variables_set': {
+            const varField = cur.fields?.['VAR'];
+            const key = typeof varField === 'object' && varField !== null && 'id' in varField
+              ? String((varField as { id: string }).id)
+              : String(varField ?? 'x');
+            vars.set(key, await evalValue(getInputNode(cur, 'VALUE')));
+            break;
+          }
+
+          default:
+            break;
+        }
+
+        cur = cur.next?.block;
+      }
+    };
+
+    try {
+      const blocksRoot = (workspaceState as { blocks?: { blocks?: BlockNode[] } }).blocks;
+      const topBlocks = blocksRoot?.blocks ?? [];
+      const startBlock = topBlocks.find((b) => b.type === 'esp32_on_start') ?? topBlocks[0];
+      if (startBlock) {
+        await execChain(startBlock);
+      }
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === 'AbortError')) {
+        cb.onSerialPrint(`[Sim Error] ${err instanceof Error ? err.message : String(err)}\r\n`);
+      }
+    } finally {
+      if (this.abortController === controller) {
+        this.running = false;
+        this.abortController = null;
+      }
+    }
+  }
+}
