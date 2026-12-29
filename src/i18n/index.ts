@@ -139,6 +139,11 @@ export interface Translations {
     kit4InputComm: string;
     kit5OutputDisplayAudio: string;
     kit6Actuators: string;
+    adv1AgriHydro: string;
+    adv2WeatherAir: string;
+    adv3MedBio: string;
+    adv4RobotNav: string;
+    adv5IndPower: string;
     sensorsExtended: string;
     gpio: string;
     pwmServo: string;
@@ -431,6 +436,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       kit4InputComm: '4. Giao tiếp & Nhập liệu',
       kit5OutputDisplayAudio: '5. Hiển thị, Đèn & Âm thanh',
       kit6Actuators: '6. Chấp hành & Đóng ngắt',
+      adv1AgriHydro: 'Nông nghiệp & Thủy canh',
+      adv2WeatherAir: 'Thời tiết, Khí & Bụi nâng cao',
+      adv3MedBio: 'Y tế & Sinh trắc học',
+      adv4RobotNav: 'Robot, Định vị & Đo lường',
+      adv5IndPower: 'Công nghiệp & Điện năng',
       sensorsExtended: 'CB Mở rộng (Công nghiệp/IoT)',
       gpio: 'Chân GPIO, PWM & ADC',
       pwmServo: 'PWM & Servo',
@@ -542,9 +552,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       touchLabel: 'Cảm biến Chạm điện dung (Capacitive) chân',
       touchSuffix: 'đang chạm?',
       touchTip: 'Trả về Đúng khi ngón tay chạm vào nút nhấn cảm ứng điện dung Capacitive Sensor (TTP223).',
-      vibrationLabel: 'Cảm biến rung / nghiêng chân',
-      vibrationSuffix: 'kích hoạt?',
-      vibrationTip: 'Trả về Đúng khi cảm biến rung SW-420 hoặc cảm biến nghiêng bị tác động.',
+      vibrationLabel: 'Cảm biến rung SW-420 / SW-18010P chân',
+      vibrationSuffix: 'có rung động?',
+      vibrationTip: 'Trả về Đúng khi cảm biến rung động chuyên dụng SW-420 / SW-18010P phát hiện chấn động.',
       gasLabel: 'Nồng độ khí',
       gasPin: '(%) chân ADC',
       gasTip: 'Đọc mức nồng độ khí gas/khói/không khí (0–100%) từ dòng cảm biến MQ-2, MQ-5, MQ-135.',
@@ -719,6 +729,11 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       kit4InputComm: '4. Input & Communication',
       kit5OutputDisplayAudio: '5. Display, Light & Audio',
       kit6Actuators: '6. Actuators & Switching',
+      adv1AgriHydro: 'Agri & Hydroponics',
+      adv2WeatherAir: 'Weather, Air & Dust Pro',
+      adv3MedBio: 'Medical & Biometrics',
+      adv4RobotNav: 'Robotics, Nav & Precision',
+      adv5IndPower: 'Industrial & AC/DC Power',
       sensorsExtended: 'Extended IoT Sensors',
       gpio: 'GPIO, PWM & ADC',
       pwmServo: 'PWM & Servo',
@@ -830,9 +845,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       touchLabel: 'Capacitive Touch Sensor pin',
       touchSuffix: 'touched?',
       touchTip: 'Returns true when the Capacitive Touch Sensor pad (TTP223) is touched.',
-      vibrationLabel: 'Vibration / Tilt sensor pin',
-      vibrationSuffix: 'triggered?',
-      vibrationTip: 'Returns true when an SW-420 vibration or tilt switch is triggered.',
+      vibrationLabel: 'SW-420 / SW-18010P Vibration pin',
+      vibrationSuffix: 'vibration detected?',
+      vibrationTip: 'Returns true when an SW-420 / SW-18010P dedicated vibration sensor detects shock/vibration.',
       gasLabel: 'Gas sensor',
       gasPin: '(%) ADC pin',
       gasTip: 'Read gas/smoke/air-quality level (0–100%) from MQ-2, MQ-5, or MQ-135 sensors.',

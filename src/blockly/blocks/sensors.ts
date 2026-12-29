@@ -72,7 +72,17 @@ export function registerMarketSensorBlocks(): void {
       const t = getTranslations().blocks;
       this.appendDummyInput()
         .appendField(t.soilLabel)
-        .appendField(adcPinField(), 'PIN');
+        .appendField(adcPinField(), 'PIN')
+        .appendField(
+          new Blockly.FieldDropdown(() => {
+            const isEn = getTranslations().header.connectUsb === 'Connect USB';
+            return [
+              [isEn ? 'Resistive' : 'Điện trở', 'RESISTIVE'],
+              [isEn ? 'Capacitive' : 'Điện dung', 'CAPACITIVE'],
+            ];
+          }),
+          'TYPE',
+        );
       this.setOutput(true, 'Number');
       this.setStyle('sensor_blocks');
       this.setTooltip(t.soilTip);

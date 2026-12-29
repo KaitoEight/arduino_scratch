@@ -107,19 +107,21 @@ export function registerExtraArduinoSensors(gen: ArduinoGenHost): void {
     return [`readMAX6675(${sck}, ${cs}, ${so})`, ORDER_ATOMIC];
   };
 
-  // 6. TDS Water Quality
+  // 6. TDS / EC Water Quality
   gen.forBlock['esp32_tds_read'] = (block) => {
     const pin = block.getFieldValue('PIN');
+    const unit = block.getFieldValue('UNIT') || 'TDS';
     gen.addGlobal(
       'helper_tds',
       [
-        'float readTDS(int pin) {',
+        'float readTDS(int pin, bool ec) {',
         '  float v = analogRead(pin) * 5.0 / 1023.0;',
-        '  return (133.42 * v * v * v - 255.86 * v * v + 857.39 * v) * 0.5;',
+        '  float tds = (133.42 * v * v * v - 255.86 * v * v + 857.39 * v) * 0.5;',
+        '  return ec ? (tds * 2.0) : tds;',
         '}',
       ].join('\n'),
     );
-    return [`readTDS(${pin})`, ORDER_ATOMIC];
+    return [`readTDS(${pin}, ${unit === 'EC' ? 'true' : 'false'})`, ORDER_ATOMIC];
   };
 
   // 7. Water pH

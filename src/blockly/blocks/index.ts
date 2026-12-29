@@ -5,6 +5,7 @@ import { registerMarketSensorBlocks } from './sensors';
 import { registerExtraMarketSensorBlocks } from './sensorsExtra';
 import { registerDisplayBlocks } from './displays';
 import { registerSensorKit42Blocks } from './sensorKit42';
+import { registerAdvancedSensorBlocks } from './sensorsAdvanced';
 
 let blocksRegistered = false;
 
@@ -331,4 +332,5 @@ export function registerEsp32Blocks(): void {
   registerExtraMarketSensorBlocks();
   registerDisplayBlocks();
   registerSensorKit42Blocks();
+  registerAdvancedSensorBlocks();
 }

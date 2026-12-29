@@ -105,9 +105,15 @@ export function registerMarketSensorGenerators(): void {
     return [`_read_bmp280(${addr}, "${metric}")`, Order.FUNCTION_CALL];
   };
 
-  // 3. Soil Moisture (ADC, inverted 0% dry -> 100% wet)
+  // 3. Soil Moisture (ADC: Resistive or Capacitive v1.2/v2.0)
   pythonGenerator.forBlock['esp32_soil_moisture_read'] = (block) => {
     const { readExpr, maxVal } = ensureAdcReader(block.getFieldValue('PIN'));
+    const typ = block.getFieldValue('TYPE') || 'RESISTIVE';
+    if (typ === 'CAPACITIVE') {
+      const dry = Math.round(maxVal * 0.78);
+      const wet = Math.round(maxVal * 0.34);
+      return [`round(max(0, min(100, (${dry} - ${readExpr}) * 100 / ${dry - wet})), 1)`, Order.FUNCTION_CALL];
+    }
     return [`round(max(0, min(100, (${maxVal} - ${readExpr}) * 100 / ${maxVal})), 1)`, Order.FUNCTION_CALL];
   };
 

@@ -766,6 +766,143 @@ export function extractWiringConnections(
         }
         break;
       }
+
+      // --- 5 Specialized Pro Sensor Domains (Agri, Weather/Dust, Medical, Robotics, Industrial) ---
+      case 'esp32_water_float_switch': {
+        const pin = f('PIN', defaultIn);
+        const key = `floatsw_${pin}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            blockType: type,
+            title: L('Phao từ báo mức nước', 'Water Float Switch'),
+            supply: 'PULL_UP',
+            note: L('Phao từ 2 dây hoạt động như công tắc từ: 1 dây nối chân GPIO (PULL_UP), 1 dây nối GND.', '2-wire magnetic float switch: wire one lead to GPIO (PULL_UP) and the other to GND.'),
+            wires: [
+              { modulePin: 'WIRE 1', mcuPin: formatMcuPin(pin, board), role: 'signal', color: nextColor() },
+              { modulePin: 'WIRE 2', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ],
+          });
+        }
+        break;
+      }
+      case 'esp32_bmp180_read':
+        addI2cModule('bmp180', type, 'BMP180 Barometer', '0x77', L('Cảm biến áp suất khí quyển & độ cao I2C (3.3V).', 'I2C barometric pressure & altitude sensor (3.3V).'));
+        break;
+      case 'esp32_bme280_read':
+        addI2cModule('bme280', type, 'BME280 Temp/Hum/Press', f('ADDR', '0x76'), L('Cảm biến khí tượng 3-trong-1 nhiệt độ, độ ẩm & áp suất I2C.', '3-in-1 I2C temperature, humidity & barometric pressure sensor.'));
+        break;
+      case 'esp32_mq4_methane_read':
+        add3WireSensor(`mq4_${f('PIN', defaultAdc)}`, type, 'MQ-4 Methane (CH4)', 'AO', f('PIN', defaultAdc), '5V', L('Cảm biến khí Metan CH4 & khí đốt tự nhiên CNG; cấp 5V cho bộ đốt.', 'Methane CH4 & natural gas sensor; supply 5V to heater.'));
+        break;
+      case 'esp32_mq7_co_read':
+        add3WireSensor(`mq7_${f('PIN', defaultAdc)}`, type, 'MQ-7 Carbon Monoxide (CO)', 'AO', f('PIN', defaultAdc), '5V', L('Cảm biến khí độc CO từ khói than/động cơ; cấp 5V.', 'Carbon Monoxide CO sensor; supply 5V to VCC.'));
+        break;
+      case 'esp32_mq135_air_read':
+        add3WireSensor(`mq135_${f('PIN', defaultAdc)}`, type, 'MQ-135 Air Quality', 'AO', f('PIN', defaultAdc), '5V', L('Phát hiện NH3, Benzen, khói thuốc và chất lượng không khí.', 'Detects NH3, Benzene, smoke, and CO2 air pollution.'));
+        break;
+      case 'esp32_pms5003_read': {
+        const rx = f('RX', defaultIn);
+        const tx = f('TX', defaultOut);
+        const key = `pms5003_${rx}_${tx}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            blockType: type,
+            title: 'PMS5003 Laser PM2.5/PM10',
+            supply: '5V (3.3V Logic)',
+            note: L('Quạt hút laser PMS5003 dùng nguồn 5V nhưng chân TX/RX chuẩn 3.3V nối trực tiếp ESP32. Đấu chéo TX cảm biến -> RX mạch.', 'PMS5003 fan uses 5V VCC while UART pins use 3.3V logic. Connect PMS TX -> MCU RX.'),
+            wires: [
+              { modulePin: 'VCC (5V)', mcuPin: '5V', role: 'power', color: COLOR_VCC },
+              { modulePin: 'TXD (Pin 5)', mcuPin: `${formatMcuPin(rx, board)} (RX)`, role: 'signal', color: nextColor() },
+              { modulePin: 'RXD (Pin 4)', mcuPin: `${formatMcuPin(tx, board)} (TX)`, role: 'signal', color: nextColor() },
+              { modulePin: 'GND', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ],
+          });
+        }
+        break;
+      }
+      case 'esp32_raindrop_analog':
+        add3WireSensor(`rain_a_${f('PIN', defaultAdc)}`, type, 'Raindrop Sensor (Analog)', 'AO', f('PIN', defaultAdc), vLogic, L('Đặt tấm mạch mạ niken nghiêng 15–30° ngoài trời để giọt mưa thoát nhanh, hộp LM393 để nơi khô ráo.', 'Tilt the rain board 15–30° outdoors and keep the LM393 control board dry.'));
+        break;
+      case 'esp32_raindrop_digital':
+        add3WireSensor(`rain_d_${f('PIN', defaultIn)}`, type, 'Raindrop Sensor (DO)', 'DO', f('PIN', defaultIn), vLogic, L('Chỉnh biến trở trên mạch LM393 để đặt ngưỡng báo mưa.', 'Adjust LM393 potentiometer to set rain trigger threshold.'));
+        break;
+      case 'esp32_pulse_xd58c_read':
+        add3WireSensor(`xd58c_${f('PIN', defaultAdc)}`, type, 'XD-58C Pulse Heart Sensor', 'S (Signal)', f('PIN', defaultAdc), vLogic, L('Đặt nhẹ đầu ngón tay lên mặt logo trái tim LED xanh (không ấn quá mạnh làm nghẽn mạch máu).', 'Rest fingertip gently over the green LED heart logo without pressing too hard.'));
+        break;
+      case 'esp32_max30100_read':
+        addI2cModule('max30100', type, 'MAX30100 Heart/SpO2', '0x57', L('Lưu ý trên mạch GY-MAX30100 màu xanh lá: kiểm tra trở kéo I2C lên 3.3V thay vì 1.8V.', 'Ensure GY-MAX30100 I2C pull-ups reference 3.3V.'));
+        break;
+      case 'esp32_fingerprint_check':
+      case 'esp32_fingerprint_detected': {
+        const rx = f('RX', defaultIn);
+        const tx = f('TX', defaultOut);
+        const key = `as608_${rx}_${tx}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            blockType: type,
+            title: 'AS608 / R307 Fingerprint',
+            supply: '3.3V',
+            note: L('Đấu chéo UART 57600: chân TX (TD) của cảm biến vân tay nối vào RX của mạch, chân RX (RD) nối vào TX của mạch.', 'Cross-wire UART (57600 baud): sensor TX -> MCU RX, sensor RX -> MCU TX.'),
+            wires: [
+              { modulePin: 'VCC (3.3V)', mcuPin: '3.3V', role: 'power', color: COLOR_VCC },
+              { modulePin: 'TX / TD', mcuPin: `${formatMcuPin(rx, board)} (RX)`, role: 'signal', color: nextColor() },
+              { modulePin: 'RX / RD', mcuPin: `${formatMcuPin(tx, board)} (TX)`, role: 'signal', color: nextColor() },
+              { modulePin: 'GND', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ],
+          });
+        }
+        break;
+      }
+      case 'esp32_emg_muscle_read':
+        add3WireSensor(`emg_${f('PIN', defaultAdc)}`, type, 'EMG Muscle Sensor', 'SIG / OUT', f('PIN', defaultAdc), vLogic, L('Dán 2 điện cực lên bụng cơ bắp tay và 1 điện cực tham chiếu ở khuỷu xương.', 'Place 2 electrodes along the target muscle belly and 1 reference electrode on bony elbow.'));
+        break;
+      case 'esp32_mlx90614_read':
+        addI2cModule('mlx90614', type, 'MLX90614 IR Thermometer', '0x5A', L('Đo thân nhiệt từ khoảng cách 2–5cm trước trán để đạt độ chính xác cao nhất.', 'Hold 2–5cm from forehead/target surface for accurate non-contact IR temperature.'));
+        break;
+      case 'esp32_mpu9250_read':
+        addI2cModule('mpu9250', type, 'MPU9250 9-Axis IMU', '0x68', L('Tích hợp gia tốc, con quay hồi chuyển (0x68) và từ kế AK8963 (0x0C) trên cùng bus I2C.', 'Combines 6-axis Accel/Gyro (0x68) + 3-axis AK8963 Magnetometer (0x0C) on I2C.'));
+        break;
+      case 'esp32_hmc5883l_read':
+        addI2cModule('hmc5883l', type, 'HMC5883L Digital Compass', '0x1E', L('Đặt la bàn GY-273 nằm ngang và tránh xa động cơ, loa, nam châm hoặc khung sắt.', 'Keep GY-273 level and away from motors, speakers, or steel frames.'));
+        break;
+      case 'esp32_tcs3200_read': {
+        const s2 = f('S2', defaultOut);
+        const s3 = f('S3', defaultOut);
+        const out = f('OUT', defaultIn);
+        const key = `tcs3200_${s2}_${s3}_${out}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            blockType: type,
+            title: 'TCS3200 RGB Color Sensor',
+            supply: vLogic,
+            note: L('Nối thêm chân S0 lên VCC, S1 xuống GND (chế độ chia tần 20%) và OE xuống GND.', 'Tie S0 to VCC, S1 to GND (20% frequency scaling), and OE to GND.'),
+            wires: [
+              { modulePin: 'VCC (+S0)', mcuPin: vLogic, role: 'power', color: COLOR_VCC },
+              { modulePin: 'S2', mcuPin: formatMcuPin(s2, board), role: 'signal', color: nextColor() },
+              { modulePin: 'S3', mcuPin: formatMcuPin(s3, board), role: 'signal', color: nextColor() },
+              { modulePin: 'OUT', mcuPin: formatMcuPin(out, board), role: 'signal', color: nextColor() },
+              { modulePin: 'GND (+S1,OE)', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ],
+          });
+        }
+        break;
+      }
+      case 'esp32_acs712_ac_read':
+        add3WireSensor(`acs_ac_${f('PIN', defaultAdc)}`, type, `ACS712 AC Current (${f('SENS', '185')}mV/A)`, 'OUT', f('PIN', defaultAdc), '5V', L('Đấu tải xoay chiều nối tiếp qua 1 dây pha (L) tại cọc vít lớn của ACS712. Cẩn thận cách điện cao áp!', 'Wire ONE AC live conductor in series through ACS712 screw terminals. Observe high-voltage safety!'));
+        break;
+      case 'esp32_zmpt101b_read':
+        add3WireSensor(`zmpt_${f('PIN', defaultAdc)}`, type, 'ZMPT101B AC 220V Sensor', 'OUT', f('PIN', defaultAdc), vLogic, L('CẢNH BÁO AN TOÀN: Ngắt aptomat điện lưới 220V trước khi đấu dây vào cọc L/N phía sơ cấp biến áp ZMPT101B!', 'HIGH-VOLTAGE SAFETY: Disconnect AC mains power before wiring L/N into ZMPT101B primary terminals!'));
+        break;
+      case 'esp32_lj12a3_inductive':
+        add3WireSensor(`lj12a3_${f('PIN', defaultIn)}`, type, 'LJ12A3 Inductive Metal', 'Đen (Signal)', f('PIN', defaultIn), '6–36V DC', L('Nâu = +6..36V DC, Xanh dương = GND chung, Đen = Ngõ ra (BẮT BUỘC qua opto PC817 hoặc đi-ốt/cầu phân áp về 3.3V trước khi vào GPIO!).', 'Brown = +6..36V, Blue = shared GND, Black = Signal (MUST step down via optocoupler/divider/diode to 3.3V!).'));
+        break;
+      case 'esp32_ljc18a3_capacitive':
+        add3WireSensor(`ljc18a3_${f('PIN', defaultIn)}`, type, 'LJC18A3 Capacitive Prox', 'Đen (Signal)', f('PIN', defaultIn), '6–36V DC', L('Nâu = +6..36V DC, Xanh dương = GND chung, Đen = Ngõ ra (BẮT BUỘC qua opto PC817 hoặc cầu phân áp về 3.3V trước khi vào GPIO!).', 'Brown = +6..36V, Blue = shared GND, Black = Signal (MUST step down via optocoupler/divider to 3.3V!).'));
+        break;
       default:
         break;
     }

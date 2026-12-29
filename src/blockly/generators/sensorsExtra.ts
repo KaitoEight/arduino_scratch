@@ -132,17 +132,19 @@ export function registerExtraMarketSensorGenerators(): void {
     return [`_read_max6675(_pin_out_${sck}, _pin_out_${cs}, _pin_in_${so})`, Order.FUNCTION_CALL];
   };
 
-  // 6. TDS Water Quality (ppm)
+  // 6. TDS / EC Water Quality (ppm or µS/cm)
   pythonGenerator.forBlock['esp32_tds_read'] = (block) => {
     const { readExpr, maxVal, vRef } = ensureAdcReader(block.getFieldValue('PIN'));
+    const unit = block.getFieldValue('UNIT') || 'TDS';
     addDef(
       'helper_tds',
       [
-        'def _read_tds(v):',
-        '  return round((133.42 * v**3 - 255.86 * v**2 + 857.39 * v) * 0.5, 1)',
+        'def _read_tds(v, ec=False):',
+        '  tds = (133.42 * v**3 - 255.86 * v**2 + 857.39 * v) * 0.5',
+        '  return round(tds * 2.0 if ec else tds, 1)',
       ].join('\n'),
     );
-    return [`_read_tds(${readExpr} * ${vRef} / ${maxVal})`, Order.FUNCTION_CALL];
+    return [`_read_tds(${readExpr} * ${vRef} / ${maxVal}, ${unit === 'EC' ? 'True' : 'False'})`, Order.FUNCTION_CALL];
   };
 
   // 7. Water pH (0 - 14)

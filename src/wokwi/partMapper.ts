@@ -77,7 +77,7 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   if (t.startsWith('esp32_lcd_')) return { tag: 'wokwi-lcd1602', attrs: { pins: 'i2c' } };
   if (t === 'esp32_servo_angle') return { tag: 'wokwi-servo' };
   if (t === 'esp32_ultrasonic_read') return { tag: 'wokwi-hc-sr04' };
-  if (t === 'esp32_dht_read' || t === 'esp32_aht20_read' || t === 'esp32_sht3x_read') {
+  if (t === 'esp32_dht_read' || t === 'esp32_aht20_read' || t === 'esp32_sht3x_read' || t === 'esp32_bme280_read') {
     return { tag: 'wokwi-dht22' };
   }
   if (
@@ -120,7 +120,7 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   if (t === 'esp32_pir_motion' || t === 'esp32_radar_motion') {
     return { tag: 'wokwi-pir-motion-sensor' };
   }
-  if (t === 'esp32_ntc_read' || t === 'esp32_ds18b20_read' || t === 'esp32_lm35_read') {
+  if (t === 'esp32_ntc_read' || t === 'esp32_ds18b20_read' || t === 'esp32_lm35_read' || t === 'esp32_mlx90614_read') {
     return { tag: 'wokwi-ntc-temperature-sensor' };
   }
   if (t === 'esp32_flame_detected' || t === 'esp32_flame_analog_read') {
@@ -130,13 +130,23 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
     t === 'esp32_gas_sensor_read' ||
     t === 'esp32_mq2_gas_read' ||
     t === 'esp32_mq3_alcohol_read' ||
+    t === 'esp32_mq4_methane_read' ||
+    t === 'esp32_mq7_co_read' ||
+    t === 'esp32_mq135_air_read' ||
     t === 'esp32_ccs811_read' ||
-    t === 'esp32_dust_pm25_read'
+    t === 'esp32_dust_pm25_read' ||
+    t === 'esp32_pms5003_read'
   ) {
     return { tag: 'wokwi-gas-sensor' };
   }
   if (t === 'esp32_sound_read') return { tag: 'wokwi-big-sound-sensor' };
-  if (t === 'esp32_mpu6050_read' || t === 'esp32_adxl345_read' || t === 'esp32_qmc5883_read') {
+  if (
+    t === 'esp32_mpu6050_read' ||
+    t === 'esp32_mpu9250_read' ||
+    t === 'esp32_adxl345_read' ||
+    t === 'esp32_qmc5883_read' ||
+    t === 'esp32_hmc5883l_read'
+  ) {
     return { tag: 'wokwi-mpu6050' };
   }
   if (t === 'esp32_hx711_read') return { tag: 'wokwi-hx711' };
@@ -144,7 +154,14 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   if (t === 'esp32_joystick_read' || t === 'esp32_joystick_axis_read') {
     return { tag: 'wokwi-analog-joystick' };
   }
-  if (t === 'esp32_max30102_read') return { tag: 'wokwi-heart-beat-sensor' };
+  if (
+    t === 'esp32_max30102_read' ||
+    t === 'esp32_max30100_read' ||
+    t === 'esp32_pulse_xd58c_read' ||
+    t === 'esp32_emg_muscle_read'
+  ) {
+    return { tag: 'wokwi-heart-beat-sensor' };
+  }
   if (
     t === 'esp32_ir_recv_active' ||
     t === 'esp32_ir_recv_code' ||
@@ -160,7 +177,11 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
     t === 'esp32_tilt_sensor' ||
     t === 'esp32_magnetic_detected' ||
     t === 'esp32_hall_sensor' ||
-    t === 'esp32_reed_switch'
+    t === 'esp32_reed_switch' ||
+    t === 'esp32_water_float_switch' ||
+    t === 'esp32_raindrop_digital' ||
+    t === 'esp32_lj12a3_inductive' ||
+    t === 'esp32_ljc18a3_capacitive'
   ) {
     return { tag: 'wokwi-tilt-switch' };
   }

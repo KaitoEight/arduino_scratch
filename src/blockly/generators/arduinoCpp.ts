@@ -3,6 +3,7 @@ import type { BoardConfig } from '../../boards';
 import type { Language } from '../../i18n';
 import { registerExtraArduinoSensors } from './arduinoSensorsExtra';
 import { registerSensorKit42Arduino } from './sensorKit42Cpp';
+import { registerAdvancedSensorArduino } from './sensorsAdvancedCpp';
 
 const ORDER_ATOMIC = 0;
 const ORDER_UNARY = 1;
@@ -274,6 +275,10 @@ function registerArduinoBlocks(): void {
 
   arduinoGen.forBlock['esp32_soil_moisture_read'] = (block) => {
     const pin = block.getFieldValue('PIN');
+    const typ = block.getFieldValue('TYPE') || 'RESISTIVE';
+    if (typ === 'CAPACITIVE') {
+      return [`constrain((798 - analogRead(${pin})) * 100.0 / 450.0, 0, 100)`, ORDER_ATOMIC];
+    }
     return [`constrain((1023 - analogRead(${pin})) * 100.0 / 1023.0, 0, 100)`, ORDER_ATOMIC];
   };
 
@@ -467,6 +472,7 @@ function registerArduinoBlocks(): void {
 
   registerExtraArduinoSensors(arduinoGen);
   registerSensorKit42Arduino(arduinoGen);
+  registerAdvancedSensorArduino(arduinoGen);
 
   // --- Standard Blockly: Logic, Loops, Math, Text, Variables ---
   arduinoGen.forBlock['controls_if'] = (block) => {

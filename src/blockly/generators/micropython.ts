@@ -6,6 +6,7 @@ import { registerMarketSensorGenerators } from './sensors';
 import { registerExtraMarketSensorGenerators } from './sensorsExtra';
 import { registerDisplayGenerators } from './displays';
 import { registerSensorKit42MicroPython } from './sensorKit42Py';
+import { registerAdvancedSensorMicroPython } from './sensorsAdvancedPy';
 
 let generatorsRegistered = false;
 
@@ -264,6 +265,7 @@ export function registerMicroPythonGenerators(): void {
   registerExtraMarketSensorGenerators();
   registerDisplayGenerators();
   registerSensorKit42MicroPython();
+  registerAdvancedSensorMicroPython();
 }
 
 export function generateMicroPythonCode(

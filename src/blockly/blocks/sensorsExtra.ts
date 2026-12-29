@@ -150,14 +150,22 @@ export function registerExtraMarketSensorBlocks(): void {
   Blockly.Blocks['esp32_tds_read'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField(L('Chất lượng nước TDS (ppm) chân ADC', 'Water TDS (ppm) ADC pin'))
+        .appendField(L('Nước TDS / EC đọc', 'Water TDS / EC'))
+        .appendField(
+          new Blockly.FieldDropdown([
+            ['TDS (ppm)', 'TDS'],
+            ['EC (µS/cm)', 'EC'],
+          ]),
+          'UNIT',
+        )
+        .appendField(L('chân ADC', 'ADC pin'))
         .appendField(adcPinField(), 'PIN');
       this.setOutput(true, 'Number');
       this.setStyle('sensor_blocks');
       this.setTooltip(
         L(
-          'Đo tổng chất rắn hòa tan trong nước (0 - 1000 ppm) bằng cảm biến TDS.',
-          'Measure Total Dissolved Solids in water (0 - 1000 ppm) using an analog TDS meter.',
+          'Đo tổng chất rắn hòa tan TDS (ppm) hoặc độ dẫn điện EC (µS/cm) của dung dịch thủy canh.',
+          'Measure Total Dissolved Solids TDS (ppm) or Electrical Conductivity EC (µS/cm) of hydroponic water.',
         ),
       );
     },
@@ -217,14 +225,19 @@ export function registerExtraMarketSensorBlocks(): void {
   Blockly.Blocks['esp32_uv_read'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField(L('Chỉ số tia cực tím UV (0-15) chân ADC', 'UV Index (0-15) ADC pin'))
+        .appendField(
+          L(
+            'Tia cực tím UV (ML8511 / GUVA-S12SD) chân ADC',
+            'UV Sensor (ML8511 / GUVA-S12SD) ADC pin',
+          ),
+        )
         .appendField(adcPinField(), 'PIN');
       this.setOutput(true, 'Number');
       this.setStyle('sensor_blocks');
       this.setTooltip(
         L(
-          'Đo chỉ số tia tử ngoại UV Index bằng cảm biến GUVA-S12SD / ML8511.',
-          'Measure UV Index (0 - 15) from an analog GUVA-S12SD / ML8511 UV sensor.',
+          'Đo cường độ / chỉ số tia cực tím UV Index (0 - 15) bằng cảm biến ML8511 hoặc GUVA-S12SD.',
+          'Measure UV Index (0 - 15) from an ML8511 or GUVA-S12SD analog UV sensor.',
         ),
       );
     },
@@ -489,7 +502,7 @@ export function registerExtraMarketSensorBlocks(): void {
   Blockly.Blocks['esp32_gps_read'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField(L('Định vị GPS NEO-6M đọc', 'NEO-6M GPS read'))
+        .appendField(L('Định vị GPS (NEO-6M / NEO-7M) đọc', 'GPS (NEO-6M / NEO-7M) read'))
         .appendField(
           new Blockly.FieldDropdown(() => [
             [L('Vĩ độ (Latitude)', 'Latitude'), 'LAT'],
@@ -506,8 +519,8 @@ export function registerExtraMarketSensorBlocks(): void {
       this.setStyle('sensor_blocks');
       this.setTooltip(
         L(
-          'Đọc tọa độ vệ tinh Vĩ độ, Kinh độ hoặc Tốc độ từ module GPS NEO-6M / NEO-M8N (UART 9600).',
-          'Read Latitude, Longitude, or Speed (km/h) from a NEO-6M / NEO-M8N UART GPS module.',
+          'Đọc tọa độ vệ tinh Vĩ độ, Kinh độ hoặc Tốc độ từ module GPS NEO-6M / NEO-7M / NEO-M8N (UART 9600).',
+          'Read Latitude, Longitude, or Speed (km/h) from a NEO-6M / NEO-7M / NEO-M8N UART GPS module.',
         ),
       );
     },

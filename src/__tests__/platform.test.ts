@@ -412,6 +412,113 @@ describe('Market Sensor Suite Generators', () => {
       expect(mapModuleToWokwiTag(mod).tag.length).toBeGreaterThan(2);
     }
   });
+
+  it('registers all 5 specialized pro sensor categories (Agri, Weather/PM2.5, Medical, Robotics, Industrial AC/DC)', () => {
+    const viTb = getStemToolbox('vi') as {
+      contents: Array<{ kind?: string; name?: string; contents?: Array<{ type?: string }> }>;
+    };
+    const enTb = getStemToolbox('en') as {
+      contents: Array<{ kind?: string; name?: string; contents?: Array<{ type?: string }> }>;
+    };
+
+    const viNames = viTb.contents.map((c) => c.name).filter(Boolean);
+    const enNames = enTb.contents.map((c) => c.name).filter(Boolean);
+
+    expect(viNames).toEqual(
+      expect.arrayContaining([
+        'Nông nghiệp & Thủy canh',
+        'Thời tiết, Khí & Bụi nâng cao',
+        'Y tế & Sinh trắc học',
+        'Robot, Định vị & Đo lường',
+        'Công nghiệp & Điện năng',
+      ]),
+    );
+    expect(enNames).toEqual(
+      expect.arrayContaining([
+        'Agri & Hydroponics',
+        'Weather, Air & Dust Pro',
+        'Medical & Biometrics',
+        'Robotics, Nav & Precision',
+        'Industrial & AC/DC Power',
+      ]),
+    );
+
+    const proSensors = [
+      'esp32_water_float_switch',
+      'esp32_bmp180_read',
+      'esp32_bme280_read',
+      'esp32_mq4_methane_read',
+      'esp32_mq7_co_read',
+      'esp32_mq135_air_read',
+      'esp32_pms5003_read',
+      'esp32_raindrop_analog',
+      'esp32_raindrop_digital',
+      'esp32_pulse_xd58c_read',
+      'esp32_max30100_read',
+      'esp32_fingerprint_check',
+      'esp32_fingerprint_detected',
+      'esp32_emg_muscle_read',
+      'esp32_mlx90614_read',
+      'esp32_mpu9250_read',
+      'esp32_hmc5883l_read',
+      'esp32_tcs3200_read',
+      'esp32_acs712_ac_read',
+      'esp32_zmpt101b_read',
+      'esp32_lj12a3_inductive',
+      'esp32_ljc18a3_capacitive',
+    ];
+
+    const blocksJson = proSensors.map((type, i) => ({
+      type: 'esp32_serial_print',
+      x: 20,
+      y: i * 36,
+      inputs: { TEXT: { block: { type } } },
+    }));
+
+    const state = { blocks: { languageVersion: 0, blocks: blocksJson } };
+    const devkit = setActiveBoard('esp32-devkit');
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(state, ws);
+
+    const py = generateMicroPythonCode(ws, devkit, 'vi');
+    const uno = setActiveBoard('arduino-uno');
+    const cpp = generateBoardCode(ws, uno, 'en');
+    ws.dispose();
+    setActiveBoard('esp32-devkit');
+
+    expect(py).toContain('_read_bmp180(');
+    expect(py).toContain('_read_bme280(');
+    expect(py).toContain('_read_pms5003(');
+    expect(py).toContain('_read_xd58c_bpm(');
+    expect(py).toContain('_read_max30100(');
+    expect(py).toContain('_read_fingerprint_id()');
+    expect(py).toContain('_read_mlx90614(');
+    expect(py).toContain('_read_mpu9250(');
+    expect(py).toContain('_read_hmc5883l(');
+    expect(py).toContain('_read_tcs3200(');
+    expect(py).toContain('_read_zmpt_');
+    expect(py).toContain('_read_acs_ac_');
+
+    expect(cpp).toContain('bme280.readTemperature()');
+    expect(cpp).toContain('bmp180.readPressure()');
+    expect(cpp).toContain('readPMS5003(');
+    expect(cpp).toContain('readPulseXD58C(');
+    expect(cpp).toContain('readMAX30100(');
+    expect(cpp).toContain('readFingerprintID()');
+    expect(cpp).toContain('readMLX90614(');
+    expect(cpp).toContain('readMPU9250(');
+    expect(cpp).toContain('readHMC5883L(');
+    expect(cpp).toContain('readTCS3200(');
+    expect(cpp).toContain('readZMPT101B(');
+    expect(cpp).toContain('readACS712_AC(');
+
+    const extracted = extractWiringConnections(state, devkit, 'vi');
+    expect(extracted.length).toBeGreaterThanOrEqual(20);
+    for (const mod of extracted) {
+      expect(mod.wires.length).toBeGreaterThanOrEqual(2);
+      expect(mapModuleToWokwiTag(mod).tag.length).toBeGreaterThan(2);
+    }
+  });
 });
 
 describe('Wireless Wi-Fi OTA (WebREPL)', () => {

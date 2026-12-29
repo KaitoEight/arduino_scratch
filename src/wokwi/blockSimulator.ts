@@ -189,8 +189,11 @@ export class BlocklyCircuitSimulator {
         case 'esp32_lm35_read':
         case 'esp32_max6675_read':
           return env.temperature;
-        case 'esp32_bmp280_read': {
+        case 'esp32_bmp280_read':
+        case 'esp32_bmp180_read':
+        case 'esp32_bme280_read': {
           const m = f('METRIC', 'TEMP');
+          if (m === 'HUM') return env.humidity;
           if (m === 'PRESSURE') return 1013.2;
           if (m === 'ALTITUDE') return 45.0;
           return env.temperature;
@@ -207,22 +210,49 @@ export class BlocklyCircuitSimulator {
         case 'esp32_soil_moisture_read':
         case 'esp32_water_level_read':
         case 'esp32_steam_read':
+        case 'esp32_raindrop_analog':
         case 'esp32_turbidity_read':
           return env.soilPercent;
         case 'esp32_gas_sensor_read':
         case 'esp32_mq2_gas_read':
         case 'esp32_mq3_alcohol_read':
+        case 'esp32_mq4_methane_read':
+        case 'esp32_mq7_co_read':
+        case 'esp32_mq135_air_read':
+        case 'esp32_pms5003_read':
+        case 'esp32_emg_muscle_read':
         case 'esp32_flame_analog_read':
         case 'esp32_sound_read':
         case 'esp32_fsr_read':
           return env.gasPercent;
+        case 'esp32_pulse_xd58c_read':
+          return f('MODE', 'BPM') === 'BPM' ? 75 : env.gasPercent;
+        case 'esp32_mlx90614_read':
+          return f('TARGET', 'OBJ') === 'OBJ' ? 36.6 : env.temperature;
+        case 'esp32_zmpt101b_read':
+          return 220.5;
+        case 'esp32_acs712_ac_read':
+          return 1.25;
+        case 'esp32_tcs3200_read':
+          return Math.round((env.lightPercent * 255) / 100);
+        case 'esp32_mpu9250_read':
+        case 'esp32_hmc5883l_read':
+          return 0;
+        case 'esp32_fingerprint_check':
+          return env.buttonPressed ? 1 : -1;
+        case 'esp32_fingerprint_detected':
+        case 'esp32_water_float_switch':
+          return env.buttonPressed;
         case 'esp32_pir_motion':
         case 'esp32_radar_motion':
         case 'esp32_vibration_sensor':
         case 'esp32_tilt_sensor':
         case 'esp32_photo_interrupter':
+        case 'esp32_lj12a3_inductive':
+        case 'esp32_ljc18a3_capacitive':
           return env.motionDetected;
         case 'esp32_flame_detected':
+        case 'esp32_raindrop_digital':
         case 'esp32_ir_obstacle':
         case 'esp32_obstacle_avoidance':
         case 'esp32_line_tracking':
