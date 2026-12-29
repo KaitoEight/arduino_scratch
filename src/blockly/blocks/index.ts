@@ -4,6 +4,7 @@ import { getTranslations } from '../../i18n';
 import { registerMarketSensorBlocks } from './sensors';
 import { registerExtraMarketSensorBlocks } from './sensorsExtra';
 import { registerDisplayBlocks } from './displays';
+import { registerSensorKit42Blocks } from './sensorKit42';
 
 let blocksRegistered = false;
 
@@ -205,8 +206,8 @@ export function registerEsp32Blocks(): void {
         .appendField(t.dhtFrom)
         .appendField(
           new Blockly.FieldDropdown([
-            ['DHT11', 'DHT11'],
-            ['DHT22', 'DHT22'],
+            ['DHT11 / XHT11', 'DHT11'],
+            ['DHT22 / AM2302', 'DHT22'],
           ]),
           'SENSOR',
         )
@@ -329,4 +330,5 @@ export function registerEsp32Blocks(): void {
   registerMarketSensorBlocks();
   registerExtraMarketSensorBlocks();
   registerDisplayBlocks();
+  registerSensorKit42Blocks();
 }

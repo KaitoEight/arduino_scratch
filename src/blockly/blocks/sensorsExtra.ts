@@ -111,14 +111,14 @@ export function registerExtraMarketSensorBlocks(): void {
   Blockly.Blocks['esp32_ntc_read'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField(L('Nhiệt độ NTC 10K (°C) chân ADC', 'NTC 10K Temp (°C) ADC pin'))
+        .appendField(L('Nhiệt độ NTC-MF52AT 10K (°C) chân ADC', 'NTC-MF52AT Thermistor (°C) ADC pin'))
         .appendField(adcPinField(), 'PIN');
       this.setOutput(true, 'Number');
       this.setStyle('sensor_blocks');
       this.setTooltip(
         L(
-          'Tính nhiệt độ (°C) từ module nhiệt điện trở NTC 10K (Beta 3950).',
-          'Calculate temperature (°C) from a 10K NTC thermistor module (Beta 3950).',
+          'Tính nhiệt độ (°C) từ cảm biến nhiệt điện trở NTC-MF52AT 10K (Beta 3950).',
+          'Calculate temperature (°C) from an NTC-MF52AT 10K thermistor module (Beta 3950).',
         ),
       );
     },
@@ -347,14 +347,19 @@ export function registerExtraMarketSensorBlocks(): void {
   Blockly.Blocks['esp32_fsr_read'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField(L('Cảm biến lực nhấn FSR402 (%) chân ADC', 'FSR402 Force Pressure (%) ADC pin'))
+        .appendField(
+          L(
+            'Áp suất màng mỏng (Thin-film Pressure %) chân ADC',
+            'Thin-film Pressure Sensor (%) ADC pin',
+          ),
+        )
         .appendField(adcPinField(), 'PIN');
       this.setOutput(true, 'Number');
       this.setStyle('sensor_blocks');
       this.setTooltip(
         L(
-          'Đo lực bóp/nhấn (0 - 100%) trên cảm biến điện trở lực FSR402.',
-          'Measure applied squeeze/press force (0 - 100%) on an FSR402 force-sensitive resistor.',
+          'Đo lực ép / áp suất màng mỏng (0 - 100%) trên cảm biến Thin-film Pressure / FSR402.',
+          'Measure applied force/pressure (0 - 100%) on a Thin-film Pressure / FSR402 sensor.',
         ),
       );
     },
@@ -435,7 +440,7 @@ export function registerExtraMarketSensorBlocks(): void {
   Blockly.Blocks['esp32_adxl345_read'] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField(L('Gia tốc ADXL345 trục', 'ADXL345 Accel axis'))
+        .appendField(L('Gia tốc DXL345 / ADXL345 trục', 'DXL345 / ADXL345 Accel axis'))
         .appendField(
           new Blockly.FieldDropdown([
             ['X (g)', 'X'],
@@ -449,8 +454,8 @@ export function registerExtraMarketSensorBlocks(): void {
       this.setStyle('sensor_blocks');
       this.setTooltip(
         L(
-          'Đọc gia tốc trọng trường 3 trục X / Y / Z (đơn vị g) từ cảm biến ADXL345 qua I2C.',
-          'Read 3-axis acceleration X / Y / Z (in g) from an ADXL345 I2C accelerometer.',
+          'Đọc gia tốc 3 trục X / Y / Z (đo độ nghiêng & rung động, đơn vị g) từ module DXL345 / ADXL345 qua I2C.',
+          'Read 3-axis acceleration X / Y / Z (tilt & vibration in g) from a DXL345 / ADXL345 I2C module.',
         ),
       );
     },

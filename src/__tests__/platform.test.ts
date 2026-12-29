@@ -274,6 +274,144 @@ describe('Market Sensor Suite Generators', () => {
     expect(cppCode).toContain('readINA219(');
     expect(cppCode).toContain('readMAX30102(');
   });
+
+  it('registers all 42 STEM Kit sensors & actuators across 6 categories with MicroPython, Arduino C++, Wiring & Wokwi support', () => {
+    const viTb = getStemToolbox('vi') as {
+      contents: Array<{ kind?: string; name?: string; contents?: Array<{ type?: string }> }>;
+    };
+    const enTb = getStemToolbox('en') as {
+      contents: Array<{ kind?: string; name?: string; contents?: Array<{ type?: string }> }>;
+    };
+
+    // Verify all 6 requested categories appear right after Lifecycle in both VI and EN
+    expect(viTb.contents.slice(1, 7).map((c) => c.name)).toEqual([
+      '1. Môi trường & Khí',
+      '2. Chuyển động, K.Cách & Lực',
+      '3. Từ trường, Âm thanh & ID',
+      '4. Giao tiếp & Nhập liệu',
+      '5. Hiển thị, Đèn & Âm thanh',
+      '6. Chấp hành & Đóng ngắt',
+    ]);
+    expect(enTb.contents.slice(1, 7).map((c) => c.name)).toEqual([
+      '1. Environment & Gas',
+      '2. Motion, Distance & Force',
+      '3. Magnetic, Sound & ID',
+      '4. Input & Communication',
+      '5. Display, Light & Audio',
+      '6. Actuators & Switching',
+    ]);
+
+    // Verify every single block in the toolbox is defined in Blockly.Blocks
+    for (const cat of viTb.contents) {
+      for (const item of cat.contents ?? []) {
+        if (item.type) {
+          expect(Blockly.Blocks[item.type]).toBeDefined();
+        }
+      }
+    }
+
+    const kitValueBlocks = [
+      'esp32_mq2_gas_read',
+      'esp32_mq3_alcohol_read',
+      'esp32_steam_read',
+      'esp32_flame_analog_read',
+      'esp32_obstacle_avoidance',
+      'esp32_line_tracking',
+      'esp32_photo_interrupter',
+      'esp32_tilt_sensor',
+      'esp32_collision_sensor',
+      'esp32_hall_sensor',
+      'esp32_reed_switch',
+      'esp32_rfid_card_present',
+      'esp32_rfid_read_uid',
+      'esp32_ir_recv_code',
+      'esp32_ds1307_read',
+      'esp32_ad_button_5ch',
+      'esp32_ad_button_is_pressed',
+      'esp32_potentiometer_read',
+      'esp32_encoder_sw_pressed',
+      'esp32_joystick_axis_read',
+      'esp32_joystick_sw_pressed',
+    ];
+
+    const kitStatementBlocks = [
+      'esp32_ds1307_set',
+      'esp32_led_module',
+      'esp32_led_brightness',
+      'esp32_rgb_led_module',
+      'esp32_sk6812_set_pixel',
+      'esp32_sk6812_fill',
+      'esp32_traffic_lights',
+      'esp32_laser_module',
+      'esp32_ht16k33_icon',
+      'esp32_ht16k33_clear',
+      'esp32_tm1650_number',
+      'esp32_tm1650_clear',
+      'esp32_lcd128x32_text',
+      'esp32_lcd128x32_clear',
+      'esp32_active_buzzer',
+      'esp32_active_buzzer_beep',
+      'esp32_amp8002b_tone',
+      'esp32_amp8002b_stop',
+      'esp32_relay_module',
+      'esp32_motor130_speed',
+      'esp32_motor130_stop',
+    ];
+
+    const blocksJson = [
+      ...kitValueBlocks.map((type, i) => ({
+        type: 'esp32_serial_print',
+        x: 20,
+        y: i * 36,
+        inputs: { TEXT: { block: { type } } },
+      })),
+      ...kitStatementBlocks.map((type, i) => ({
+        type,
+        x: 420,
+        y: i * 36,
+      })),
+    ];
+
+    const state = { blocks: { languageVersion: 0, blocks: blocksJson } };
+    const devkit = setActiveBoard('esp32-devkit');
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(state, ws);
+
+    const py = generateMicroPythonCode(ws, devkit, 'vi');
+    const uno = setActiveBoard('arduino-uno');
+    const cpp = generateBoardCode(ws, uno, 'en');
+    ws.dispose();
+    setActiveBoard('esp32-devkit');
+
+    expect(py).toContain('_rfid_read_uid_i2c()');
+    expect(py).toContain('_read_ir_nec(');
+    expect(py).toContain('_ds1307_set(');
+    expect(py).toContain('_ds1307_read(');
+    expect(py).toContain('_read_ad_btn_5ch(');
+    expect(py).toContain('_sk6812_set(');
+    expect(py).toContain('_ht16k33_show(');
+    expect(py).toContain('_tm1650_show(');
+    expect(py).toContain('_get_lcd128().print_line(');
+    expect(py).toContain('_play_8002b(');
+    expect(py).toContain('_set_motor130(');
+
+    expect(cpp).toContain('readRfidUidI2C()');
+    expect(cpp).toContain('readIrNecCode()');
+    expect(cpp).toContain('setDS1307(');
+    expect(cpp).toContain('readAdButton5Ch(');
+    expect(cpp).toContain('#include <Adafruit_NeoPixel.h>');
+    expect(cpp).toContain('ht16k33Show(');
+    expect(cpp).toContain('tm1650Show(');
+    expect(cpp).toContain('lcd128.print(');
+    expect(cpp).toContain('tone(');
+
+    const extracted = extractWiringConnections(state, devkit, 'vi');
+    expect(extracted.length).toBeGreaterThanOrEqual(25);
+    for (const mod of extracted) {
+      expect(mod.wires.length).toBeGreaterThanOrEqual(2);
+      expect(mapModuleToWokwiTag(mod).tag.length).toBeGreaterThan(2);
+    }
+  });
 });
 
 describe('Wireless Wi-Fi OTA (WebREPL)', () => {

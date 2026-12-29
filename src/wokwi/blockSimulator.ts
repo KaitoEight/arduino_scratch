@@ -161,15 +161,24 @@ export class BlocklyCircuitSimulator {
         // Hardware & Sensors
         case 'esp32_button_pressed':
         case 'esp32_touch_sensor':
+        case 'esp32_collision_sensor':
+        case 'esp32_encoder_sw_pressed':
+        case 'esp32_joystick_sw_pressed':
           return env.buttonPressed;
+        case 'esp32_ad_button_5ch':
+          return env.buttonPressed ? 1 : 0;
+        case 'esp32_ad_button_is_pressed':
+          return env.buttonPressed && f('KEY', '1') === '1';
         case 'esp32_digital_read':
           return env.buttonPressed ? 1 : 0;
-        case 'esp32_adc_read': {
+        case 'esp32_adc_read':
+        case 'esp32_potentiometer_read': {
           const mode = f('MODE', 'RAW');
           if (mode === 'PERCENT') return Math.round((env.potentiometerRaw * 1000) / 1023) / 10;
           return Math.round((env.potentiometerRaw * 4095) / 1023);
         }
         case 'esp32_joystick_read':
+        case 'esp32_joystick_axis_read':
           return Math.round(((env.potentiometerRaw - 512) * 100) / 512);
         case 'esp32_dht_read':
         case 'esp32_aht20_read':
@@ -197,21 +206,47 @@ export class BlocklyCircuitSimulator {
           return Math.round(env.lightPercent * 10);
         case 'esp32_soil_moisture_read':
         case 'esp32_water_level_read':
+        case 'esp32_steam_read':
         case 'esp32_turbidity_read':
           return env.soilPercent;
         case 'esp32_gas_sensor_read':
+        case 'esp32_mq2_gas_read':
+        case 'esp32_mq3_alcohol_read':
+        case 'esp32_flame_analog_read':
         case 'esp32_sound_read':
         case 'esp32_fsr_read':
           return env.gasPercent;
         case 'esp32_pir_motion':
         case 'esp32_radar_motion':
         case 'esp32_vibration_sensor':
+        case 'esp32_tilt_sensor':
+        case 'esp32_photo_interrupter':
           return env.motionDetected;
         case 'esp32_flame_detected':
         case 'esp32_ir_obstacle':
+        case 'esp32_obstacle_avoidance':
+        case 'esp32_line_tracking':
         case 'esp32_magnetic_detected':
+        case 'esp32_hall_sensor':
+        case 'esp32_reed_switch':
         case 'esp32_ir_recv_active':
           return env.flameDetected;
+        case 'esp32_ir_recv_code':
+          return env.flameDetected ? 69 : -1;
+        case 'esp32_rfid_card_present':
+          return env.buttonPressed;
+        case 'esp32_rfid_read_uid':
+          return env.buttonPressed ? 'A1B2C3D4' : '';
+        case 'esp32_ds1307_read': {
+          const now = new Date();
+          const fld = f('FIELD', 'HOUR');
+          if (fld === 'SEC') return now.getSeconds();
+          if (fld === 'MIN') return now.getMinutes();
+          if (fld === 'HOUR') return now.getHours();
+          if (fld === 'DAY') return now.getDate();
+          if (fld === 'MONTH') return now.getMonth() + 1;
+          return now.getFullYear();
+        }
         case 'esp32_wifi_is_connected':
           return true;
         case 'esp32_wifi_ip':
@@ -257,6 +292,113 @@ export class BlocklyCircuitSimulator {
             cb.onPinOutput(pin, high ? 100 : 0);
             break;
           }
+
+          case 'esp32_led_module':
+          case 'esp32_laser_module':
+          case 'esp32_active_buzzer':
+          case 'esp32_relay_module': {
+            const pin = f('PIN', '2');
+            const high = f('STATE', '1') === '1';
+            cb.onPinOutput(pin, high ? 100 : 0);
+            break;
+          }
+
+          case 'esp32_led_brightness': {
+            const pin = f('PIN', '2');
+            const br = Math.max(0, Math.min(100, Number(await evalValue(getInputNode(cur, 'BRIGHTNESS')))));
+            cb.onPinOutput(pin, br);
+            break;
+          }
+
+          case 'esp32_rgb_led_module': {
+            const r = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'R')))));
+            const g = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'G')))));
+            const b = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'B')))));
+            cb.onPinOutput(f('R_PIN', '2'), (r / 255) * 100);
+            cb.onPinOutput(f('G_PIN', '4'), (g / 255) * 100);
+            cb.onPinOutput(f('B_PIN', '5'), (b / 255) * 100);
+            break;
+          }
+
+          case 'esp32_sk6812_set_pixel':
+          case 'esp32_sk6812_fill': {
+            const r = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'R')))));
+            const g = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'G')))));
+            const b = Math.max(0, Math.min(255, Number(await evalValue(getInputNode(cur, 'B')))));
+            cb.onPinOutput(f('PIN', '2'), r + g + b > 0 ? 100 : 0);
+            break;
+          }
+
+          case 'esp32_traffic_lights': {
+            const st = f('STATE', 'RED');
+            cb.onPinOutput(f('R_PIN', '2'), st === 'RED' || st === 'ALL' ? 100 : 0);
+            cb.onPinOutput(f('Y_PIN', '4'), st === 'YELLOW' || st === 'ALL' ? 100 : 0);
+            cb.onPinOutput(f('G_PIN', '5'), st === 'GREEN' || st === 'ALL' ? 100 : 0);
+            break;
+          }
+
+          case 'esp32_active_buzzer_beep': {
+            const pin = f('PIN', '2');
+            const ms = Math.max(20, Number(await evalValue(getInputNode(cur, 'MS'))));
+            cb.onPinOutput(pin, 100);
+            await sleepAbortable(ms, signal);
+            cb.onPinOutput(pin, 0);
+            break;
+          }
+
+          case 'esp32_amp8002b_tone': {
+            const pin = f('PIN', '2');
+            const freq = Math.round(Number(await evalValue(getInputNode(cur, 'FREQ'))));
+            const ms = Math.max(20, Number(await evalValue(getInputNode(cur, 'MS'))));
+            cb.onPinOutput(pin, freq > 0 ? 50 : 0);
+            cb.onSerialPrint(`[Sim 8002B Audio] ♪ ${freq} Hz (${ms} ms)\r\n`);
+            await sleepAbortable(ms, signal);
+            cb.onPinOutput(pin, 0);
+            break;
+          }
+
+          case 'esp32_amp8002b_stop':
+            cb.onPinOutput(f('PIN', '2'), 0);
+            break;
+
+          case 'esp32_motor130_speed': {
+            const sp = Math.max(0, Math.min(100, Number(await evalValue(getInputNode(cur, 'SPEED')))));
+            const fwd = f('DIR', 'FWD') === 'FWD';
+            cb.onPinOutput(f('INA', '2'), fwd ? sp : 0);
+            cb.onPinOutput(f('INB', '4'), fwd ? 0 : sp);
+            break;
+          }
+
+          case 'esp32_motor130_stop':
+            cb.onPinOutput(f('INA', '2'), 0);
+            cb.onPinOutput(f('INB', '4'), 0);
+            break;
+
+          case 'esp32_lcd128x32_clear':
+          case 'esp32_ht16k33_clear':
+          case 'esp32_tm1650_clear':
+            oledOps = [];
+            cb.onOledUpdate(oledOps, oledInverted);
+            break;
+
+          case 'esp32_lcd128x32_text': {
+            const text = String(await evalValue(getInputNode(cur, 'TEXT')));
+            const line = Math.max(0, Math.min(3, Number(f('LINE', '0'))));
+            const x = Number(await evalValue(getInputNode(cur, 'X')));
+            oledOps = [...oledOps, { kind: 'text', text, x, y: line * 8 }];
+            cb.onOledUpdate(oledOps, oledInverted);
+            break;
+          }
+
+          case 'esp32_tm1650_number': {
+            const num = Math.round(Number(await evalValue(getInputNode(cur, 'NUM'))));
+            cb.onSerialPrint(`[Sim TM1650 7-Seg] ${String(num).padStart(4, ' ')}\r\n`);
+            break;
+          }
+
+          case 'esp32_ht16k33_icon':
+            cb.onSerialPrint(`[Sim HT16K33 8x8] Icon: ${f('ICON', 'HEART')}\r\n`);
+            break;
 
           case 'esp32_pwm_write': {
             const pin = f('PIN', '2');

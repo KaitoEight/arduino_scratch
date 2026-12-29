@@ -2,6 +2,7 @@ import * as Blockly from 'blockly';
 import type { BoardConfig } from '../../boards';
 import type { Language } from '../../i18n';
 import { registerExtraArduinoSensors } from './arduinoSensorsExtra';
+import { registerSensorKit42Arduino } from './sensorKit42Cpp';
 
 const ORDER_ATOMIC = 0;
 const ORDER_UNARY = 1;
@@ -465,6 +466,7 @@ function registerArduinoBlocks(): void {
   };
 
   registerExtraArduinoSensors(arduinoGen);
+  registerSensorKit42Arduino(arduinoGen);
 
   // --- Standard Blockly: Logic, Loops, Math, Text, Variables ---
   arduinoGen.forBlock['controls_if'] = (block) => {

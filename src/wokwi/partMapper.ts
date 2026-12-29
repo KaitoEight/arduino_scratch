@@ -44,8 +44,14 @@ export const WOKWI_PART_CATALOG: CatalogPartDef[] = [
   { typeId: 'pir', tag: 'wokwi-pir-motion-sensor', label: { vi: 'Chuyển động PIR', en: 'PIR Motion Sensor' } },
   { typeId: 'ldr', tag: 'wokwi-photoresistor-sensor', label: { vi: 'Quang trở LDR', en: 'Photoresistor LDR' } },
   { typeId: 'mpu6050', tag: 'wokwi-mpu6050', label: { vi: 'Gia tốc MPU6050', en: 'MPU6050 IMU' } },
-  { typeId: 'buzzer', tag: 'wokwi-buzzer', label: { vi: 'Còi Buzzer', en: 'Piezo Buzzer' } },
-  { typeId: 'neopixel-ring', tag: 'wokwi-neopixel-ring', label: { vi: 'Vòng LED NeoPixel', en: 'NeoPixel Ring' }, attrs: { pixels: '12' } },
+  { typeId: 'buzzer', tag: 'wokwi-buzzer', label: { vi: 'Còi Active Buzzer / Loa', en: 'Active Buzzer / Speaker' } },
+  { typeId: 'rgb-led', tag: 'wokwi-rgb-led', label: { vi: 'Đèn LED 3 màu RGB', en: 'Common Cathode RGB LED' } },
+  { typeId: 'neopixel-ring', tag: 'wokwi-led-ring', label: { vi: 'LED 6812 RGB / NeoPixel', en: '6812 RGB / NeoPixel Ring' }, attrs: { pixels: '12' } },
+  { typeId: 'ds1307', tag: 'wokwi-ds1307', label: { vi: 'Đồng hồ DS1307 RTC', en: 'DS1307 Clock RTC' } },
+  { typeId: 'relay', tag: 'wokwi-ks2e-m-dc5', label: { vi: 'Module Rơ-le (Relay)', en: 'Relay Module' } },
+  { typeId: 'encoder', tag: 'wokwi-ky-040', label: { vi: 'Núm xoay Rotary Encoder', en: 'Rotary Encoder KY-040' } },
+  { typeId: 'ir-receiver', tag: 'wokwi-ir-receiver', label: { vi: 'Mắt thu Hồng ngoại IR', en: 'IR Receiver 38kHz' } },
+  { typeId: 'tilt', tag: 'wokwi-tilt-switch', label: { vi: 'Cảm biến Nghiêng (Tilt)', en: 'Tilt Sensor Switch' } },
   { typeId: 'joystick', tag: 'wokwi-analog-joystick', label: { vi: 'Cần gạt Joystick', en: 'Analog Joystick' } },
   { typeId: 'keypad', tag: 'wokwi-membrane-keypad', label: { vi: 'Bàn phím ma trận 4x4', en: '4x4 Membrane Keypad' } },
 ];
@@ -64,7 +70,7 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   isCustomBreakout?: boolean;
 } {
   const t = mod.blockType;
-  if (t.startsWith('esp32_oled_')) return { tag: 'wokwi-ssd1306' };
+  if (t.startsWith('esp32_oled_') || t.startsWith('esp32_lcd128x32_')) return { tag: 'wokwi-ssd1306' };
   if (t === 'esp32_lcd_init' && mod.title.includes('2004')) {
     return { tag: 'wokwi-lcd2004', attrs: { pins: 'i2c' } };
   }
@@ -74,11 +80,40 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   if (t === 'esp32_dht_read' || t === 'esp32_aht20_read' || t === 'esp32_sht3x_read') {
     return { tag: 'wokwi-dht22' };
   }
-  if (t === 'esp32_button_pressed') return { tag: 'wokwi-pushbutton', attrs: { color: 'green' } };
-  if (t === 'esp32_digital_write' || t === 'esp32_pwm_write') {
+  if (
+    t === 'esp32_button_pressed' ||
+    t === 'esp32_collision_sensor' ||
+    t === 'esp32_encoder_sw_pressed' ||
+    t === 'esp32_joystick_sw_pressed'
+  ) {
+    return { tag: 'wokwi-pushbutton', attrs: { color: 'green' } };
+  }
+  if (
+    t === 'esp32_digital_write' ||
+    t === 'esp32_pwm_write' ||
+    t === 'esp32_led_module' ||
+    t === 'esp32_led_brightness' ||
+    t === 'esp32_laser_module'
+  ) {
     return { tag: 'wokwi-led', attrs: { color: 'red' } };
   }
-  if (t === 'esp32_adc_read') return { tag: 'wokwi-potentiometer' };
+  if (t === 'esp32_rgb_led_module') return { tag: 'wokwi-rgb-led' };
+  if (t === 'esp32_sk6812_set_pixel' || t === 'esp32_sk6812_fill') {
+    return { tag: 'wokwi-led-ring', attrs: { pixels: '12' } };
+  }
+  if (
+    t === 'esp32_active_buzzer' ||
+    t === 'esp32_active_buzzer_beep' ||
+    t === 'esp32_amp8002b_tone' ||
+    t === 'esp32_amp8002b_stop'
+  ) {
+    return { tag: 'wokwi-buzzer' };
+  }
+  if (t === 'esp32_relay_module') return { tag: 'wokwi-ks2e-m-dc5' };
+  if (t === 'esp32_ds1307_set' || t === 'esp32_ds1307_read') return { tag: 'wokwi-ds1307' };
+  if (t === 'esp32_adc_read' || t === 'esp32_potentiometer_read') {
+    return { tag: 'wokwi-potentiometer' };
+  }
   if (t === 'esp32_ldr_read' || t === 'esp32_bh1750_read' || t === 'esp32_uv_read') {
     return { tag: 'wokwi-photoresistor-sensor' };
   }
@@ -88,8 +123,16 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   if (t === 'esp32_ntc_read' || t === 'esp32_ds18b20_read' || t === 'esp32_lm35_read') {
     return { tag: 'wokwi-ntc-temperature-sensor' };
   }
-  if (t === 'esp32_flame_detected') return { tag: 'wokwi-flame-sensor' };
-  if (t === 'esp32_gas_sensor_read' || t === 'esp32_ccs811_read' || t === 'esp32_dust_pm25_read') {
+  if (t === 'esp32_flame_detected' || t === 'esp32_flame_analog_read') {
+    return { tag: 'wokwi-flame-sensor' };
+  }
+  if (
+    t === 'esp32_gas_sensor_read' ||
+    t === 'esp32_mq2_gas_read' ||
+    t === 'esp32_mq3_alcohol_read' ||
+    t === 'esp32_ccs811_read' ||
+    t === 'esp32_dust_pm25_read'
+  ) {
     return { tag: 'wokwi-gas-sensor' };
   }
   if (t === 'esp32_sound_read') return { tag: 'wokwi-big-sound-sensor' };
@@ -98,12 +141,27 @@ export function mapModuleToWokwiTag(mod: ConnectedModule): {
   }
   if (t === 'esp32_hx711_read') return { tag: 'wokwi-hx711' };
   if (t === 'esp32_encoder_read') return { tag: 'wokwi-ky-040' };
-  if (t === 'esp32_joystick_read') return { tag: 'wokwi-analog-joystick' };
+  if (t === 'esp32_joystick_read' || t === 'esp32_joystick_axis_read') {
+    return { tag: 'wokwi-analog-joystick' };
+  }
   if (t === 'esp32_max30102_read') return { tag: 'wokwi-heart-beat-sensor' };
-  if (t === 'esp32_ir_recv_active' || t === 'esp32_ir_obstacle') {
+  if (
+    t === 'esp32_ir_recv_active' ||
+    t === 'esp32_ir_recv_code' ||
+    t === 'esp32_ir_obstacle' ||
+    t === 'esp32_obstacle_avoidance' ||
+    t === 'esp32_line_tracking' ||
+    t === 'esp32_photo_interrupter'
+  ) {
     return { tag: 'wokwi-ir-receiver' };
   }
-  if (t === 'esp32_vibration_sensor' || t === 'esp32_magnetic_detected') {
+  if (
+    t === 'esp32_vibration_sensor' ||
+    t === 'esp32_tilt_sensor' ||
+    t === 'esp32_magnetic_detected' ||
+    t === 'esp32_hall_sensor' ||
+    t === 'esp32_reed_switch'
+  ) {
     return { tag: 'wokwi-tilt-switch' };
   }
   return { tag: 'custom-breakout', isCustomBreakout: true };

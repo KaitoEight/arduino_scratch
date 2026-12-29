@@ -572,8 +572,200 @@ export function extractWiringConnections(
         add3WireSensor(`volt_${f('PIN', defaultAdc)}`, type, 'DC Voltage 0-25V', 'S (Signal)', f('PIN', defaultAdc), 'Passive', L('Chân - nối chung GND, chân S nối ADC; nguồn DC cần đo cấp vào cọc vít VCC & GND.', 'Connect - to MCU GND and S to ADC; apply measured DC voltage to screw terminals.'));
         break;
       case 'esp32_ir_recv_active':
-        add3WireSensor(`irrecv_${f('PIN', defaultIn)}`, type, 'VS1838B IR Receiver', 'OUT / S', f('PIN', defaultIn), vLogic, L('Hướng điều khiển hồng ngoại về phía mắt thu đen 38kHz.', 'Point any 38kHz IR remote toward the receiver dome.'));
+      case 'esp32_ir_recv_code':
+        add3WireSensor(`irrecv_${f('PIN', defaultIn)}`, type, 'IR Receiver (38kHz NEC)', 'OUT / S', f('PIN', defaultIn), vLogic, L('Hướng điều khiển hồng ngoại về phía mắt thu đen 38kHz.', 'Point any 38kHz IR remote toward the receiver dome.'));
         break;
+
+      // --- 42-in-1 STEM Sensor & Actuator Kit Additions ---
+      case 'esp32_mq2_gas_read':
+        add3WireSensor(`mq2_${f('PIN', defaultAdc)}`, type, 'MQ-2 Analog Gas Sensor', 'AO / S', f('PIN', defaultAdc), '5V', L('Cảm biến phát hiện khói & khí gas LPG/Propane; cấp 5V cho bộ sấy.', 'Smoke & combustible gas sensor; supply 5V to VCC heater.'));
+        break;
+      case 'esp32_mq3_alcohol_read':
+        add3WireSensor(`mq3_${f('PIN', defaultAdc)}`, type, 'MQ-3 Alcohol Sensor', 'AO / S', f('PIN', defaultAdc), '5V', L('Cảm biến nồng độ cồn Ethanol; cần làm nóng 20–30 giây sau khi cấp nguồn.', 'Alcohol vapor sensor; allow 20–30s warm-up after power-on.'));
+        break;
+      case 'esp32_steam_read':
+        add3WireSensor(`steam_${f('PIN', defaultAdc)}`, type, 'Steam / Droplet Sensor', 'S (Analog)', f('PIN', defaultAdc), vLogic, L('Bề mặt mạ vàng phát hiện hơi nước ngưng tụ hoặc giọt mưa.', 'Analog moisture trace pad detects steam condensation or rain droplets.'));
+        break;
+      case 'esp32_flame_analog_read':
+        add3WireSensor(`flame_a_${f('PIN', defaultAdc)}`, type, 'Flame Sensor (Analog)', 'AO / S', f('PIN', defaultAdc), vLogic, L('Đọc cường độ tia hồng ngoại ngọn lửa liên tục qua chân Analog.', 'Continuous analog flame infrared intensity reading.'));
+        break;
+      case 'esp32_obstacle_avoidance':
+        add3WireSensor(`obst_${f('PIN', defaultIn)}`, type, 'Obstacle Avoidance IR', 'OUT / S', f('PIN', defaultIn), vLogic, L('Chỉnh biến trở trên module để hiệu chuẩn khoảng cách phát hiện vật cản (2–30cm).', 'Adjust onboard trimmer pot to calibrate obstacle range (2–30cm).'));
+        break;
+      case 'esp32_line_tracking':
+        add3WireSensor(`line_${f('PIN', defaultIn)}`, type, 'Line Tracking Sensor', 'OUT / S', f('PIN', defaultIn), vLogic, L('Đặt mắt thu phát hồng ngoại cách mặt đường 8–12mm để nhận diện vạch đen/trắng chính xác.', 'Mount 8–12mm above floor for reliable black-line vs white-surface contrast.'));
+        break;
+      case 'esp32_photo_interrupter':
+        add3WireSensor(`photoint_${f('PIN', defaultIn)}`, type, 'Photo Interrupter (U-Slot)', 'S / OUT', f('PIN', defaultIn), vLogic, L('Khe quang chữ U xuất xung khi có đĩa mã hóa hoặc vật chắn đi qua khe.', 'U-slot optical beam sensor triggers when an object enters the slot.'));
+        break;
+      case 'esp32_tilt_sensor':
+        add3WireSensor(`tilt_${f('PIN', defaultIn)}`, type, 'Tilt Sensor Module', 'S / DO', f('PIN', defaultIn), vLogic, L('Công tắc bi nghiêng đóng/ngắt khi module nghiêng vượt góc ngưỡng.', 'Ball-switch tilt module changes state when tilted past threshold angle.'));
+        break;
+      case 'esp32_collision_sensor':
+        add3WireSensor(`coll_${f('PIN', defaultIn)}`, type, 'Collision Switch Sensor', 'S / OUT', f('PIN', defaultIn), vLogic, L('Công tắc hành trình cơ học xuất mức THẤP khi cần gạt va chạm bị nhấn.', 'Limit microswitch pulls LOW upon mechanical bumper impact.'));
+        break;
+      case 'esp32_hall_sensor':
+        add3WireSensor(`hall_${f('PIN', defaultIn)}`, type, 'Hall Magnetic Sensor', 'S / DO', f('PIN', defaultIn), vLogic, L('Đưa cực nam châm lại gần mặt chip Hall để kích hoạt.', 'Bring a magnet pole close to the Hall IC face to trigger.'));
+        break;
+      case 'esp32_reed_switch':
+        add3WireSensor(`reed_${f('PIN', defaultIn)}`, type, 'Reed Switch Sensor', 'S / DO', f('PIN', defaultIn), vLogic, L('Ống thủy tinh từ tính đóng mạch khi có nam châm lại gần.', 'Glass magnetic reed tube closes contacts in a magnetic field.'));
+        break;
+      case 'esp32_rfid_card_present':
+      case 'esp32_rfid_read_uid': {
+        const bus = f('BUS', 'I2C');
+        if (bus === 'I2C') {
+          addI2cModule('rfid_i2c', type, 'RFID 13.56MHz Module', '0x28', L('Module RFID I2C (MFRC522 / WS1850S) chỉ dùng nguồn 3.3V.', '13.56MHz I2C RFID reader (3.3V logic/power).'));
+        } else {
+          const cs = f('CS', defaultOut);
+          const key = `rfid_spi_${cs}`;
+          if (!map.has(key)) {
+            const sck = board.group === 'arduino' ? 'D13' : board.group === 'rp2' ? 'GP18' : 'GPIO 18';
+            const mosi = board.group === 'arduino' ? 'D11' : board.group === 'rp2' ? 'GP19' : 'GPIO 23';
+            const miso = board.group === 'arduino' ? 'D12' : board.group === 'rp2' ? 'GP16' : 'GPIO 19';
+            map.set(key, {
+              id: key,
+              blockType: type,
+              title: 'RFID RC522 (13.56MHz SPI)',
+              supply: '3.3V',
+              note: L('CẢNH BÁO: Module RC522 chỉ cấp nguồn 3.3V (cắm 5V sẽ cháy chip!).', 'IMPORTANT: Power RC522 with 3.3V ONLY!'),
+              wires: [
+                { modulePin: '3.3V', mcuPin: '3.3V', role: 'power', color: COLOR_VCC },
+                { modulePin: 'SDA (CS)', mcuPin: formatMcuPin(cs, board), role: 'signal', color: nextColor() },
+                { modulePin: 'SCK', mcuPin: sck, role: 'signal', color: nextColor() },
+                { modulePin: 'MOSI', mcuPin: mosi, role: 'signal', color: nextColor() },
+                { modulePin: 'MISO', mcuPin: miso, role: 'signal', color: nextColor() },
+                { modulePin: 'GND', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+              ],
+            });
+          }
+        }
+        break;
+      }
+      case 'esp32_ds1307_set':
+      case 'esp32_ds1307_read':
+        addI2cModule('ds1307_rtc', type, 'DS1307 Clock Sensor (RTC)', '0x68', L('Lắp pin cúc áo CR1220/CR2032 để đồng hồ giữ giờ ngay cả khi rút nguồn.', 'Insert backup coin cell battery so RTC keeps time while powered off.'));
+        break;
+      case 'esp32_ad_button_5ch':
+      case 'esp32_ad_button_is_pressed':
+        add3WireSensor(`adbtn_${f('PIN', defaultAdc)}`, type, '5-Channel AD Button', 'OUT / S', f('PIN', defaultAdc), vLogic, L('Đọc cả 5 nút nhấn SW1..SW5 thông qua thang chia áp điện trở trên 1 chân ADC.', 'Reads 5 buttons SW1..SW5 via resistor voltage divider over 1 ADC wire.'));
+        break;
+      case 'esp32_potentiometer_read':
+        add3WireSensor(`pot_${f('PIN', defaultAdc)}`, type, 'Rotary Potentiometer', 'S / OUT', f('PIN', defaultAdc), vLogic, L('Xoay núm biến trở để thay đổi điện áp liên tục từ 0V đến VCC.', 'Turn rotary knob to sweep analog voltage from 0V to VCC.'));
+        break;
+      case 'esp32_encoder_sw_pressed':
+        add3WireSensor(`enc_sw_${f('PIN', defaultIn)}`, type, 'Rotary Encoder (SW Button)', 'SW', f('PIN', defaultIn), vLogic, L('Chân SW của Rotary Encoder xuất mức THẤP khi nhấn trục núm xoay xuống.', 'Encoder shaft push-button SW pulls LOW when pressed.'));
+        break;
+      case 'esp32_joystick_axis_read': {
+        const pin = f('PIN', defaultAdc);
+        const axis = f('AXIS', 'X');
+        add3WireSensor(`joy_${axis}_${pin}`, type, `Joystick Module (${axis === 'X' ? 'VRx' : 'VRy'})`, axis === 'X' ? 'VRx' : 'VRy', pin, vLogic, L('Cấp nguồn VCC theo mức điện áp ADC của bo mạch.', 'Power Joystick VCC at MCU ADC reference voltage.'));
+        break;
+      }
+      case 'esp32_joystick_sw_pressed':
+        add3WireSensor(`joy_sw_${f('PIN', defaultIn)}`, type, 'Joystick Module (SW)', 'SW', f('PIN', defaultIn), vLogic, L('Chân nút nhấn trung tâm SW của cần gạt Joystick.', 'Center push-button SW pin on the 2-axis Joystick module.'));
+        break;
+      case 'esp32_led_module':
+      case 'esp32_led_brightness': {
+        const pin = f('PIN', type === 'esp32_led_brightness' ? defaultPwm : defaultOut);
+        add3WireSensor(`ledmod_${pin}`, type, 'LED Module', 'S / IN', pin, vLogic, L('Module LED đơn đã tích hợp sẵn điện trở hạn dòng trên mạch.', 'LED module includes an onboard current-limiting resistor.'));
+        break;
+      }
+      case 'esp32_rgb_led_module': {
+        const r = f('R_PIN', defaultPwm);
+        const g = f('G_PIN', defaultPwm);
+        const bl = f('B_PIN', defaultPwm);
+        const key = `rgb_${r}_${g}_${bl}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            blockType: type,
+            title: 'Common Cathode RGB Module',
+            supply: 'GND (Cathode)',
+            note: L('Chân âm chung (GND / -) nối GND; 3 chân R, G, B nối vào 3 chân PWM.', 'Connect common cathode (-) to GND and R, G, B pins to PWM outputs.'),
+            wires: [
+              { modulePin: 'R', mcuPin: formatMcuPin(r, board), role: 'signal', color: '#DC2626' },
+              { modulePin: 'G', mcuPin: formatMcuPin(g, board), role: 'signal', color: '#16A34A' },
+              { modulePin: 'B', mcuPin: formatMcuPin(bl, board), role: 'signal', color: '#2563EB' },
+              { modulePin: 'GND (-)', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ],
+          });
+        }
+        break;
+      }
+      case 'esp32_sk6812_set_pixel':
+      case 'esp32_sk6812_fill':
+        add3WireSensor(`sk6812_${f('PIN', defaultOut)}`, type, '6812 RGB (SK6812 / NeoPixel)', 'DIN / S', f('PIN', defaultOut), '5V', L('Nối chân tín hiệu vào DIN (IN), không cắm nhầm đầu DOUT.', 'Connect MCU signal wire to DIN (Data In), not DOUT.'));
+        break;
+      case 'esp32_traffic_lights': {
+        const r = f('R_PIN', defaultOut);
+        const y = f('Y_PIN', defaultOut);
+        const g = f('G_PIN', defaultOut);
+        const key = `traffic_${r}_${y}_${g}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            blockType: type,
+            title: 'Traffic Lights Module',
+            supply: 'GND',
+            note: L('Module Đèn giao thông gồm 3 LED Đỏ (R), Vàng (Y), Xanh (G) chung cực âm GND.', '3-LED Traffic Lights module shares common GND across R, Y, and G inputs.'),
+            wires: [
+              { modulePin: 'R (Red)', mcuPin: formatMcuPin(r, board), role: 'signal', color: '#DC2626' },
+              { modulePin: 'Y (Yellow)', mcuPin: formatMcuPin(y, board), role: 'signal', color: '#D97706' },
+              { modulePin: 'G (Green)', mcuPin: formatMcuPin(g, board), role: 'signal', color: '#16A34A' },
+              { modulePin: 'GND', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ],
+          });
+        }
+        break;
+      }
+      case 'esp32_laser_module':
+        add3WireSensor(`laser_${f('PIN', defaultOut)}`, type, 'Laser Module (650nm)', 'S', f('PIN', defaultOut), vLogic, L('Không chiếu trực tiếp tia Laser vào mắt người.', 'Never point laser beam directly into eyes.'));
+        break;
+      case 'esp32_ht16k33_icon':
+      case 'esp32_ht16k33_clear':
+        addI2cModule('ht16k33_matrix', type, 'HT16K33 8x8 Dot Matrix', '0x70', L('Ma trận LED 8x8 tích hợp chip lái HT16K33 giao tiếp I2C 4 dây.', '8x8 LED Matrix driven over 4-wire I2C at 0x70.'));
+        break;
+      case 'esp32_tm1650_number':
+      case 'esp32_tm1650_clear':
+        addI2cModule('tm1650_tube', type, 'TM1650 4-Digit Tube', 'I2C', L('Màn hình LED 7 đoạn 4 số TM1650 dùng chung chân SDA & SCL.', '4-digit 7-segment display driven over SDA & SCL pins.'));
+        break;
+      case 'esp32_lcd128x32_text':
+      case 'esp32_lcd128x32_clear':
+        addI2cModule('lcd128x32_dot', type, 'LCD_128X32_DOT Module', '0x3F', L('Màn hình tinh thể lỏng đồ họa 128x32 điểm ảnh giao tiếp I2C (ST7567S).', '128x32 graphic dot-matrix LCD module over I2C (ST7567S 0x3F).'));
+        break;
+      case 'esp32_active_buzzer':
+      case 'esp32_active_buzzer_beep':
+        add3WireSensor(`abuz_${f('PIN', defaultOut)}`, type, 'Active Buzzer Module', 'S / I/O', f('PIN', defaultOut), vLogic, L('Còi chíp chủ động tự tạo dao động âm thanh khi chân S ở mức CAO.', 'Active buzzer sounds immediately when S pin is driven HIGH.'));
+        break;
+      case 'esp32_amp8002b_tone':
+      case 'esp32_amp8002b_stop':
+        add3WireSensor(`amp8002b_${f('PIN', defaultPwm)}`, type, '8002b Audio Amplifier', 'IN / S', f('PIN', defaultPwm), '5V', L('Cấp 5V cho mạch khuếch đại loa 8002B để âm thanh to và không sụt áp.', 'Supply 5V to 8002b audio power amplifier for crisp speaker output.'));
+        break;
+      case 'esp32_relay_module':
+        add3WireSensor(`relay_${f('PIN', defaultOut)}`, type, 'Relay Module', 'IN / S', f('PIN', defaultOut), '5V', L('Tiếp điểm tải công suất lớn đấu nối tiếp qua cổng COM và NO (Thường mở).', 'Wire switched AC/DC load in series through COM and NO screw terminals.'));
+        break;
+      case 'esp32_motor130_speed':
+      case 'esp32_motor130_stop': {
+        const ina = f('INA', defaultPwm);
+        const inb = f('INB', defaultPwm);
+        const key = `motor130_${ina}_${inb}`;
+        if (!map.has(key)) {
+          map.set(key, {
+            id: key,
+            blockType: type,
+            title: '130 Motor Fan Module',
+            supply: '5V',
+            note: L('Module Động cơ quạt 130 tích hợp cầu H (INA/INB); cấp nguồn 5V ổn định.', '130 DC fan motor module with onboard H-bridge (INA/INB); power from 5V.'),
+            wires: [
+              { modulePin: 'VCC (+)', mcuPin: '5V', role: 'power', color: COLOR_VCC },
+              { modulePin: 'INA', mcuPin: formatMcuPin(ina, board), role: 'signal', color: nextColor() },
+              { modulePin: 'INB', mcuPin: formatMcuPin(inb, board), role: 'signal', color: nextColor() },
+              { modulePin: 'GND (-)', mcuPin: 'GND', role: 'ground', color: COLOR_GND },
+            ],
+          });
+        }
+        break;
+      }
       default:
         break;
     }

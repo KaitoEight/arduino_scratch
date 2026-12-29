@@ -5,6 +5,7 @@ import { getTranslations, type Language } from '../../i18n';
 import { registerMarketSensorGenerators } from './sensors';
 import { registerExtraMarketSensorGenerators } from './sensorsExtra';
 import { registerDisplayGenerators } from './displays';
+import { registerSensorKit42MicroPython } from './sensorKit42Py';
 
 let generatorsRegistered = false;
 
@@ -262,6 +263,7 @@ export function registerMicroPythonGenerators(): void {
   registerMarketSensorGenerators();
   registerExtraMarketSensorGenerators();
   registerDisplayGenerators();
+  registerSensorKit42MicroPython();
 }
 
 export function generateMicroPythonCode(
