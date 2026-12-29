@@ -729,12 +729,12 @@ export function WokwiWorkbench({
   return (
     <section className="relative flex h-full w-full flex-col overflow-hidden bg-[#1E2024] text-white select-none">
       {/* Top Wokwi Workbench Toolbar */}
-      <div className="z-30 flex h-10 shrink-0 items-center justify-between gap-2 border-b border-[#2E3238] bg-[#25282E] px-3">
-        <div className="flex items-center gap-2">
+      <div className="z-30 flex min-h-10 shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[#2E3238] bg-[#25282E] px-2.5 py-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={handleToggleSimulation}
-            className={`flex h-7 items-center gap-1.5 rounded-md px-3 text-xs font-semibold text-white transition ${
+            className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold whitespace-nowrap text-white transition ${
               simRunning ? 'bg-[#DC2626] hover:bg-[#B91C1C]' : 'bg-[#16A34A] hover:bg-[#15803D]'
             }`}
           >
@@ -760,14 +760,14 @@ export function WokwiWorkbench({
             </span>
           )}
 
-          <div className="relative">
+          <div className="relative shrink-0">
             <button
               type="button"
               onClick={() => setShowAddMenu((v) => !v)}
-              className="flex h-7 items-center gap-1 rounded-md border border-[#3B4048] bg-[#2E323A] px-2.5 text-xs font-medium text-[#E5E7EB] transition hover:bg-[#383D47]"
+              className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-[#3B4048] bg-[#2E323A] px-2 text-xs font-medium whitespace-nowrap text-[#E5E7EB] transition hover:bg-[#383D47]"
               title={isEn ? 'Add electronic component' : 'Thêm linh kiện điện tử'}
             >
-              <Plus className="h-3.5 w-3.5 text-[#38BDF8]" />
+              <Plus className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
               <span>{isEn ? 'Add Part' : 'Linh kiện'}</span>
             </button>
 
@@ -791,21 +791,21 @@ export function WokwiWorkbench({
           <button
             type="button"
             onClick={() => setShowSensorDrawer((v) => !v)}
-            className={`flex h-7 items-center gap-1 rounded-md border px-2.5 text-xs font-medium transition ${
+            className={`flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium whitespace-nowrap transition ${
               showSensorDrawer
                 ? 'border-[#0F766E] bg-[#0F766E]/30 text-[#5EEAD4]'
                 : 'border-[#3B4048] bg-[#2E323A] text-[#E5E7EB] hover:bg-[#383D47]'
             }`}
             title={isEn ? 'Adjust simulated sensor values' : 'Chỉnh giá trị giả lập cảm biến'}
           >
-            <Sliders className="h-3.5 w-3.5" />
+            <Sliders className="h-3.5 w-3.5 shrink-0" />
             <span className="hidden sm:inline">{isEn ? 'Sensors' : 'Giá trị CB'}</span>
           </button>
         </div>
 
         {/* Right: Wire Color Picker + Zoom & Reset */}
-        <div className="flex items-center gap-2">
-          <div className="hidden items-center gap-1 md:flex" title={isEn ? 'Wire color' : 'Màu dây nối'}>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <div className="hidden items-center gap-1 xl:flex" title={isEn ? 'Wire color' : 'Màu dây nối'}>
             {WIRE_PALETTE.map((c) => (
               <button
                 key={c.hex}

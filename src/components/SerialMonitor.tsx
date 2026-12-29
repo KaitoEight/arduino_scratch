@@ -51,18 +51,18 @@ export function SerialMonitor({
       style={{ height: `${height}px` }}
       className="flex shrink-0 flex-col bg-[#111312] text-[#E5E7E4]"
     >
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-[#222523] bg-[#171918] px-3">
-        <div className="flex items-center gap-2">
-          <Terminal className="h-3.5 w-3.5 text-[#8A918C]" />
-          <span className="font-mono text-[11px] font-semibold tracking-tight text-[#D4D8D4]">
+      <div className="flex h-8 shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-[#222523] bg-[#171918] px-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Terminal className="h-3.5 w-3.5 shrink-0 text-[#8A918C]" />
+          <span className="shrink-0 font-mono text-[11px] font-semibold tracking-tight text-[#D4D8D4]">
             {t.title}
           </span>
-          <span className="font-mono text-[10px] text-[#8A918C]">
+          <span className="truncate font-mono text-[10px] text-[#8A918C]">
             · {statusDetail || (isConnected ? t.connected : t.disconnected)}
           </span>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={onSoftReset}

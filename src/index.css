@@ -29,14 +29,47 @@ pre,
   font-family: var(--font-mono) !important;
 }
 
+/* Prevent Tailwind v4 Preflight (svg { display: block }) from forcing hidden Blockly flyout scrollbars & insertion markers visible */
+.injectionDiv [display="none"],
+svg[display="none"] {
+  display: none !important;
+}
+
 /* Precision Blockly chrome overrides */
 .blocklyToolboxDiv {
   background-color: #fafbf9 !important;
   border-right: 1px solid var(--lab-border) !important;
   padding: 6px 0 !important;
-  min-width: 176px !important;
-  max-width: 196px !important;
+  min-width: 148px !important;
+  max-width: 190px !important;
   overflow-y: auto !important;
+}
+
+@media (max-width: 900px) {
+  .blocklyToolboxDiv {
+    min-width: 132px !important;
+    max-width: 164px !important;
+  }
+}
+
+.blocklyScrollbarHandle {
+  fill: #cfd4ce !important;
+  rx: 4px;
+  ry: 4px;
+}
+
+.blocklyScrollbarBackground:hover + .blocklyScrollbarHandle,
+.blocklyScrollbarHandle:hover {
+  fill: #9ea69e !important;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .blocklyTreeRow {

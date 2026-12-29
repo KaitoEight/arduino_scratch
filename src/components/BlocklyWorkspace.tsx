@@ -18,12 +18,13 @@ export interface BlocklyWorkspaceHandle {
 interface BlocklyWorkspaceProps {
   board: BoardConfig;
   language: Language;
+  layoutKey?: string;
   initialState?: Record<string, unknown> | null;
   onCodeChange: (code: string, workspaceState: Record<string, unknown>) => void;
 }
 
 export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorkspaceProps>(
-  function BlocklyWorkspace({ board, language, initialState, onCodeChange }, ref) {
+  function BlocklyWorkspace({ board, language, layoutKey, initialState, onCodeChange }, ref) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
     const savedStateRef = useRef<Record<string, unknown> | null>(initialState ?? null);
@@ -79,6 +80,7 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
       applyBlocklyLocale(language);
       registerEsp32Blocks();
       registerMicroPythonGenerators();
+      container.innerHTML = '';
 
       const workspace = Blockly.inject(container, {
         toolbox: getStemToolbox(language),
@@ -125,12 +127,18 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
 
       emitChange();
 
+      let rafId = 0;
       const observer = new ResizeObserver(() => {
         Blockly.svgResize(workspace);
+        cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          Blockly.svgResize(workspace);
+        });
       });
       observer.observe(container);
 
       return () => {
+        cancelAnimationFrame(rafId);
         observer.disconnect();
         workspace.removeChangeListener(handleWorkspaceEvent);
         savedStateRef.current = Blockly.serialization.workspaces.save(workspace) as Record<
@@ -142,6 +150,23 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
       };
     }, [language]);
 
+    // Recalculate Blockly SVG metrics immediately whenever pane layout or viewMode changes
+    useEffect(() => {
+      const ws = workspaceRef.current;
+      if (!ws) return;
+      Blockly.svgResize(ws);
+      const raf = requestAnimationFrame(() => {
+        Blockly.svgResize(ws);
+      });
+      const timer = window.setTimeout(() => {
+        Blockly.svgResize(ws);
+      }, 50);
+      return () => {
+        cancelAnimationFrame(raf);
+        window.clearTimeout(timer);
+      };
+    }, [layoutKey]);
+
     // Refresh code & dropdown labels when active board changes
     useEffect(() => {
       const ws = workspaceRef.current;
@@ -152,6 +177,6 @@ export const BlocklyWorkspace = forwardRef<BlocklyWorkspaceHandle, BlocklyWorksp
       emitChange();
     }, [board.id]);
 
-    return <div ref={containerRef} className="h-full w-full" />;
+    return <div ref={containerRef} className="relative h-full w-full overflow-hidden" />;
   },
 );

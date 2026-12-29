@@ -47,8 +47,8 @@ interface SavedPaneSizes {
 
 const PANE_LAYOUT_KEY = 'software-smlab:pane-layout:v1';
 const DEFAULT_SPLIT_PERCENT = 54;
-const DEFAULT_RIGHT_WIDTH = 350;
-const DEFAULT_SERIAL_HEIGHT = 156;
+const DEFAULT_RIGHT_WIDTH = 340;
+const DEFAULT_SERIAL_HEIGHT = 144;
 
 function loadSavedPaneSizes(): SavedPaneSizes {
   try {
@@ -63,14 +63,14 @@ function loadSavedPaneSizes(): SavedPaneSizes {
     const p = JSON.parse(raw) as Partial<SavedPaneSizes>;
     return {
       splitPercent:
-        typeof p.splitPercent === 'number' ? Math.min(75, Math.max(25, p.splitPercent)) : DEFAULT_SPLIT_PERCENT,
+        typeof p.splitPercent === 'number' ? Math.min(76, Math.max(24, p.splitPercent)) : DEFAULT_SPLIT_PERCENT,
       rightPanelWidth:
         typeof p.rightPanelWidth === 'number'
-          ? Math.min(680, Math.max(250, p.rightPanelWidth))
+          ? Math.min(640, Math.max(240, p.rightPanelWidth))
           : DEFAULT_RIGHT_WIDTH,
       serialHeight:
         typeof p.serialHeight === 'number'
-          ? Math.min(480, Math.max(96, p.serialHeight))
+          ? Math.min(460, Math.max(92, p.serialHeight))
           : DEFAULT_SERIAL_HEIGHT,
     };
   } catch {
@@ -96,13 +96,21 @@ export function App() {
   }, [initialProject, initialBoard]);
 
   const [language, setLanguage] = useState<Language>(() => getActiveLanguage());
-  const [viewMode, setViewMode] = useState<WorkspaceViewMode>('split');
+  const [viewport, setViewport] = useState<{ width: number; height: number }>(() => ({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    height: typeof window !== 'undefined' ? window.innerHeight : 800,
+  }));
+  const [viewMode, setViewMode] = useState<WorkspaceViewMode>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 760 ? 'blocks' : 'split',
+  );
   const [boardId, setBoardId] = useState<BoardId>(initialBoard.id);
   const [projectName, setProjectName] = useState<string>(initialProject?.name ?? 'Blink_LED');
   const [pythonCode, setPythonCode] = useState<string>('');
   const [currentWorkspaceState, setCurrentWorkspaceState] =
     useState<Record<string, unknown>>(initialWorkspaceState);
-  const [rightPanelTab, setRightPanelTab] = useState<'code' | 'wiring' | null>('code');
+  const [rightPanelTab, setRightPanelTab] = useState<'code' | 'wiring' | null>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 1100 ? null : 'code',
+  );
   const [showSerialMonitor, setShowSerialMonitor] = useState<boolean>(true);
   const [paneSizes, setPaneSizes] = useState<SavedPaneSizes>(() => loadSavedPaneSizes());
   const centerSplitAreaRef = useRef<HTMLDivElement | null>(null);
@@ -134,12 +142,31 @@ export function App() {
   }, [language, t.pageTitle]);
 
   useEffect(() => {
+    const handleResize = () => {
+      setViewport({ width: window.innerWidth, height: window.innerHeight });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
     try {
       localStorage.setItem(PANE_LAYOUT_KEY, JSON.stringify(paneSizes));
     } catch {
       // ignore storage quota errors
     }
   }, [paneSizes]);
+
+  // Proportionally clamp pane dimensions to current viewport so panels never crush the main canvas
+  const isStackedSplit = viewport.width < 640;
+  const maxRightPanelWidth = Math.max(
+    240,
+    Math.min(640, Math.floor(viewport.width * (viewMode === 'split' ? 0.36 : 0.46))),
+  );
+  const effectiveRightWidth = Math.min(maxRightPanelWidth, Math.max(240, paneSizes.rightPanelWidth));
+  const maxSerialHeight = Math.max(96, Math.min(460, Math.floor(viewport.height * 0.42)));
+  const effectiveSerialHeight = Math.min(maxSerialHeight, Math.max(92, paneSizes.serialHeight));
+  const effectiveSplitPercent = Math.min(76, Math.max(24, paneSizes.splitPercent));
 
   const showToast = useCallback((type: ToastState['type'], message: string) => {
     setToast({ type, message });
@@ -454,17 +481,22 @@ export function App() {
 
       {/* Main Workspace Area */}
       <main className="flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1">
           {/* Center Workspace Area (Blockly and/or Wokwi) */}
-          <div ref={centerSplitAreaRef} className="flex min-h-0 min-w-0 flex-1">
+          <div
+            ref={centerSplitAreaRef}
+            className="flex min-h-0 min-w-0 flex-1 flex-col sm:flex-row"
+          >
             {/* Blockly Workspace (kept mounted when hidden so Blockly state & undo history stay intact) */}
             <div
               style={
                 viewMode === 'split'
-                  ? { width: `${paneSizes.splitPercent}%` }
+                  ? isStackedSplit
+                    ? { height: `${effectiveSplitPercent}%` }
+                    : { width: `${effectiveSplitPercent}%` }
                   : undefined
               }
-              className={`min-w-0 ${
+              className={`min-h-0 min-w-0 ${
                 viewMode === 'wokwi'
                   ? 'hidden'
                   : viewMode === 'split'
@@ -476,26 +508,28 @@ export function App() {
                 ref={workspaceRef}
                 board={board}
                 language={language}
+                layoutKey={`${viewMode}-${rightPanelTab ?? 'none'}-${showSerialMonitor}-${isStackedSplit}`}
                 initialState={initialWorkspaceState}
                 onCodeChange={handleCodeChange}
               />
             </div>
 
-            {/* Resizable Splitter between Blockly & Wokwi */}
+            {/* Resizable Splitter between Blockly & Wokwi (horizontal on >=640px, vertical on <640px) */}
             {viewMode === 'split' && (
               <PaneResizer
-                direction="horizontal"
+                direction={isStackedSplit ? 'vertical' : 'horizontal'}
                 title={
                   language === 'en'
                     ? 'Drag to resize Blocks / Wokwi (double-click to reset)'
-                    : 'Kéo để chỉnh độ rộng Khối lệnh / Bàn mạch Wokwi (nháy đúp để đặt lại)'
+                    : 'Kéo để chỉnh tỷ lệ Khối lệnh / Bàn mạch Wokwi (nháy đúp để đặt lại)'
                 }
-                onDelta={(dx) => {
-                  const totalW = centerSplitAreaRef.current?.getBoundingClientRect().width ?? 900;
-                  if (totalW <= 0) return;
+                onDelta={(delta) => {
+                  const rect = centerSplitAreaRef.current?.getBoundingClientRect();
+                  const total = isStackedSplit ? (rect?.height ?? 600) : (rect?.width ?? 900);
+                  if (total <= 0) return;
                   setPaneSizes((prev) => ({
                     ...prev,
-                    splitPercent: Math.min(76, Math.max(24, prev.splitPercent + (dx / totalW) * 100)),
+                    splitPercent: Math.min(76, Math.max(24, prev.splitPercent + (delta / total) * 100)),
                   }));
                 }}
                 onReset={() =>
@@ -506,7 +540,7 @@ export function App() {
 
             {/* Interactive Wokwi Circuit Workbench */}
             {viewMode !== 'blocks' && (
-              <div className="min-w-0 flex-1">
+              <div className="min-h-0 min-w-0 flex-1">
                 <WokwiWorkbench
                   language={language}
                   board={board}
@@ -523,21 +557,24 @@ export function App() {
             )}
           </div>
 
-          {/* Resizable Splitter between Main Canvas & Right Panel */}
+          {/* Resizable Splitter between Main Canvas & Right Panel (visible on >=768px side-by-side layout) */}
           {rightPanelTab !== null && (
             <PaneResizer
               direction="horizontal"
+              className="hidden md:flex"
               title={
                 language === 'en'
                   ? 'Drag to resize Code / Wiring panel (double-click to reset)'
                   : 'Kéo để chỉnh độ rộng khung Code / Sơ đồ (nháy đúp để đặt lại)'
               }
               onDelta={(dx) => {
-                const maxAllowed = Math.min(680, Math.floor(window.innerWidth * 0.48));
-                setPaneSizes((prev) => ({
-                  ...prev,
-                  rightPanelWidth: Math.min(maxAllowed, Math.max(250, prev.rightPanelWidth - dx)),
-                }));
+                setPaneSizes((prev) => {
+                  const base = Math.min(maxRightPanelWidth, prev.rightPanelWidth);
+                  return {
+                    ...prev,
+                    rightPanelWidth: Math.min(maxRightPanelWidth, Math.max(240, base - dx)),
+                  };
+                });
               }}
               onReset={() =>
                 setPaneSizes((prev) => ({ ...prev, rightPanelWidth: DEFAULT_RIGHT_WIDTH }))
@@ -547,8 +584,8 @@ export function App() {
 
           {rightPanelTab !== null && (
             <div
-              style={{ '--right-panel-w': `${paneSizes.rightPanelWidth}px` } as React.CSSProperties}
-              className="fixed inset-y-12 right-0 z-30 flex w-full max-w-[440px] shrink-0 flex-col border-l border-[#E2E5E0] bg-white shadow-lg lg:static lg:z-auto lg:w-[var(--right-panel-w)] lg:max-w-none lg:border-l-0 lg:shadow-none"
+              style={{ '--right-panel-w': `${effectiveRightWidth}px` } as React.CSSProperties}
+              className="absolute inset-y-0 right-0 z-30 flex w-[min(90vw,380px)] shrink-0 flex-col border-l border-[#E2E5E0] bg-white shadow-xl md:static md:z-auto md:w-[var(--right-panel-w)] md:border-l-0 md:shadow-none"
             >
               {/* Precision 2-Tab Switcher + Close Button above Right Panel */}
               <div className="flex h-8 shrink-0 items-stretch border-b border-l border-[#E2E5E0] bg-[#F5F6F4] text-xs font-medium">
@@ -612,11 +649,13 @@ export function App() {
                   : 'Kéo để chỉnh chiều cao Serial Monitor (nháy đúp để đặt lại)'
               }
               onDelta={(dy) => {
-                const maxH = Math.min(500, Math.floor(window.innerHeight * 0.6));
-                setPaneSizes((prev) => ({
-                  ...prev,
-                  serialHeight: Math.min(maxH, Math.max(96, prev.serialHeight - dy)),
-                }));
+                setPaneSizes((prev) => {
+                  const base = Math.min(maxSerialHeight, prev.serialHeight);
+                  return {
+                    ...prev,
+                    serialHeight: Math.min(maxSerialHeight, Math.max(92, base - dy)),
+                  };
+                });
               }}
               onReset={() =>
                 setPaneSizes((prev) => ({ ...prev, serialHeight: DEFAULT_SERIAL_HEIGHT }))
@@ -624,12 +663,15 @@ export function App() {
             />
             <SerialMonitor
               language={language}
-              height={paneSizes.serialHeight}
-              isMaximized={paneSizes.serialHeight >= 300}
+              height={effectiveSerialHeight}
+              isMaximized={effectiveSerialHeight >= Math.min(280, maxSerialHeight)}
               onToggleMaximize={() =>
                 setPaneSizes((prev) => ({
                   ...prev,
-                  serialHeight: prev.serialHeight >= 300 ? DEFAULT_SERIAL_HEIGHT : 320,
+                  serialHeight:
+                    effectiveSerialHeight >= Math.min(280, maxSerialHeight)
+                      ? DEFAULT_SERIAL_HEIGHT
+                      : Math.min(310, maxSerialHeight),
                 }))
               }
               logs={serialLogs}
