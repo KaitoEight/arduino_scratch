@@ -1,6 +1,7 @@
 import '@wokwi/elements';
 import type { ElementPin } from '@wokwi/elements';
 import {
+  Maximize,
   Play,
   Plus,
   RotateCcw,
@@ -272,7 +273,7 @@ export function WokwiWorkbench({
   const isEn = language === 'en';
   const mcuTag = useMemo(() => getWokwiBoardTag(board), [board]);
 
-  const [mcuPos, setMcuPos] = useState<{ x: number; y: number }>({ x: 76, y: 76 });
+  const [mcuPos, setMcuPos] = useState<{ x: number; y: number }>({ x: 32, y: 40 });
   const [autoParts, setAutoParts] = useState<WokwiPartInstance[]>([]);
   const [extraParts, setExtraParts] = useState<WokwiPartInstance[]>([]);
   const [manualWires, setManualWires] = useState<WokwiWireConnection[]>([]);
@@ -545,12 +546,32 @@ export function WokwiWorkbench({
     setShowAddMenu(false);
   };
 
+  const fitToContainer = useCallback(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const maxPartX = allParts.reduce((m, p) => Math.max(m, p.x + 170), mcuPos.x + 180);
+    const maxPartY = allParts.reduce((m, p) => Math.max(m, p.y + 150), mcuPos.y + 235);
+    const fitX = (rect.width - 24) / Math.max(300, maxPartX);
+    const fitY = (rect.height - 24) / Math.max(240, maxPartY);
+    const nextZoom = Math.max(0.55, Math.min(1.05, Number(Math.min(fitX, fitY).toFixed(2))));
+    setZoom(nextZoom);
+    setPan({ x: 8, y: 6 });
+  }, [allParts, mcuPos]);
+
+  // Auto-fit once on initial mount if pane is narrow (e.g. 3-column split mode)
+  useEffect(() => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (rect && rect.width < 520) {
+      fitToContainer();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleResetLayout = () => {
     partPositionsRef.current.clear();
-    setMcuPos({ x: 76, y: 76 });
-    setPan({ x: 0, y: 0 });
-    setZoom(1);
+    setMcuPos({ x: 32, y: 40 });
     setAutoParts(buildAutoLayoutParts(extractedModules));
+    setTimeout(() => fitToContainer(), 20);
   };
 
   // Paint simulated 128x64 OLED buffer onto <wokwi-ssd1306>
@@ -829,6 +850,15 @@ export function WokwiWorkbench({
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          <button
+            type="button"
+            onClick={fitToContainer}
+            title={isEn ? 'Fit circuit to pane width' : 'Thu phóng vừa khung nhìn'}
+            className="rounded p-1 text-[#D1D5DB] hover:bg-[#32363F]"
+          >
+            <Maximize className="h-3.5 w-3.5" />
+          </button>
 
           <button
             type="button"

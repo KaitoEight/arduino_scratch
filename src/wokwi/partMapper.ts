@@ -114,16 +114,17 @@ export function buildAutoLayoutParts(
   existingPositions?: Map<string, { x: number; y: number }>,
 ): WokwiPartInstance[] {
   const externalModules = modules.filter((m) => m.id !== 'builtin_led');
+  // Compact coordinates tailored so MCU + 2-4 peripherals fit inside Split View without horizontal clipping
   const slots = [
-    { x: 380, y: 40 },
-    { x: 380, y: 215 },
-    { x: 615, y: 40 },
-    { x: 615, y: 215 },
-    { x: 110, y: 315 },
-    { x: 380, y: 375 },
-    { x: 615, y: 375 },
-    { x: 830, y: 40 },
-    { x: 830, y: 215 },
+    { x: 205, y: 28 },
+    { x: 205, y: 185 },
+    { x: 385, y: 28 },
+    { x: 385, y: 185 },
+    { x: 34, y: 278 },
+    { x: 205, y: 325 },
+    { x: 385, y: 325 },
+    { x: 560, y: 28 },
+    { x: 560, y: 185 },
   ];
 
   return externalModules.map((mod, idx) => {

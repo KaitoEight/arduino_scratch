@@ -1,10 +1,11 @@
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getBoardById, setActiveBoard, type BoardId } from './boards';
 import { BlocklyWorkspace, type BlocklyWorkspaceHandle } from './components/BlocklyWorkspace';
 import { CodePanel } from './components/CodePanel';
 import { FirmwareModal } from './components/FirmwareModal';
 import { HeaderBar, type WorkspaceViewMode } from './components/HeaderBar';
+import { PaneResizer } from './components/PaneResizer';
 import { SamplesModal } from './components/SamplesModal';
 import { SerialMonitor } from './components/SerialMonitor';
 import { StatusBar } from './components/StatusBar';
@@ -38,6 +39,49 @@ interface ToastState {
   message: string;
 }
 
+interface SavedPaneSizes {
+  splitPercent: number;
+  rightPanelWidth: number;
+  serialHeight: number;
+}
+
+const PANE_LAYOUT_KEY = 'software-smlab:pane-layout:v1';
+const DEFAULT_SPLIT_PERCENT = 54;
+const DEFAULT_RIGHT_WIDTH = 350;
+const DEFAULT_SERIAL_HEIGHT = 156;
+
+function loadSavedPaneSizes(): SavedPaneSizes {
+  try {
+    const raw = localStorage.getItem(PANE_LAYOUT_KEY);
+    if (!raw) {
+      return {
+        splitPercent: DEFAULT_SPLIT_PERCENT,
+        rightPanelWidth: DEFAULT_RIGHT_WIDTH,
+        serialHeight: DEFAULT_SERIAL_HEIGHT,
+      };
+    }
+    const p = JSON.parse(raw) as Partial<SavedPaneSizes>;
+    return {
+      splitPercent:
+        typeof p.splitPercent === 'number' ? Math.min(75, Math.max(25, p.splitPercent)) : DEFAULT_SPLIT_PERCENT,
+      rightPanelWidth:
+        typeof p.rightPanelWidth === 'number'
+          ? Math.min(680, Math.max(250, p.rightPanelWidth))
+          : DEFAULT_RIGHT_WIDTH,
+      serialHeight:
+        typeof p.serialHeight === 'number'
+          ? Math.min(480, Math.max(96, p.serialHeight))
+          : DEFAULT_SERIAL_HEIGHT,
+    };
+  } catch {
+    return {
+      splitPercent: DEFAULT_SPLIT_PERCENT,
+      rightPanelWidth: DEFAULT_RIGHT_WIDTH,
+      serialHeight: DEFAULT_SERIAL_HEIGHT,
+    };
+  }
+}
+
 export function App() {
   const initialProject = useMemo(() => loadAutosave(), []);
   const initialBoard = useMemo(() => {
@@ -60,6 +104,8 @@ export function App() {
     useState<Record<string, unknown>>(initialWorkspaceState);
   const [rightPanelTab, setRightPanelTab] = useState<'code' | 'wiring' | null>('code');
   const [showSerialMonitor, setShowSerialMonitor] = useState<boolean>(true);
+  const [paneSizes, setPaneSizes] = useState<SavedPaneSizes>(() => loadSavedPaneSizes());
+  const centerSplitAreaRef = useRef<HTMLDivElement | null>(null);
   const [showSamplesModal, setShowSamplesModal] = useState<boolean>(false);
   const [showFirmwareModal, setShowFirmwareModal] = useState<boolean>(false);
   const [missingMpPrompt, setMissingMpPrompt] = useState<boolean>(false);
@@ -86,6 +132,14 @@ export function App() {
     document.title = t.pageTitle;
     document.documentElement.lang = language;
   }, [language, t.pageTitle]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PANE_LAYOUT_KEY, JSON.stringify(paneSizes));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [paneSizes]);
 
   const showToast = useCallback((type: ToastState['type'], message: string) => {
     setToast({ type, message });
@@ -401,51 +455,107 @@ export function App() {
       {/* Main Workspace Area */}
       <main className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 flex-1">
-          {/* Blockly Workspace (kept mounted when hidden so Blockly state & undo history stay intact) */}
-          <div
-            className={`min-w-0 ${
-              viewMode === 'wokwi'
-                ? 'hidden'
-                : viewMode === 'split'
-                  ? 'w-1/2 border-r border-[#E2E5E0]'
-                  : 'flex-1'
-            }`}
-          >
-            <BlocklyWorkspace
-              ref={workspaceRef}
-              board={board}
-              language={language}
-              initialState={initialWorkspaceState}
-              onCodeChange={handleCodeChange}
-            />
-          </div>
-
-          {/* Interactive Wokwi Circuit Workbench */}
-          {viewMode !== 'blocks' && (
-            <div className="min-w-0 flex-1">
-              <WokwiWorkbench
-                language={language}
+          {/* Center Workspace Area (Blockly and/or Wokwi) */}
+          <div ref={centerSplitAreaRef} className="flex min-h-0 min-w-0 flex-1">
+            {/* Blockly Workspace (kept mounted when hidden so Blockly state & undo history stay intact) */}
+            <div
+              style={
+                viewMode === 'split'
+                  ? { width: `${paneSizes.splitPercent}%` }
+                  : undefined
+              }
+              className={`min-w-0 ${
+                viewMode === 'wokwi'
+                  ? 'hidden'
+                  : viewMode === 'split'
+                    ? 'shrink-0'
+                    : 'flex-1'
+              }`}
+            >
+              <BlocklyWorkspace
+                ref={workspaceRef}
                 board={board}
-                workspaceState={currentWorkspaceState}
-                onSerialOutput={(chunk) => {
-                  setShowSerialMonitor(true);
-                  setSerialLogs((prev) => {
-                    const next = prev + chunk;
-                    return next.length > 30000 ? next.slice(-30000) : next;
-                  });
-                }}
+                language={language}
+                initialState={initialWorkspaceState}
+                onCodeChange={handleCodeChange}
               />
             </div>
+
+            {/* Resizable Splitter between Blockly & Wokwi */}
+            {viewMode === 'split' && (
+              <PaneResizer
+                direction="horizontal"
+                title={
+                  language === 'en'
+                    ? 'Drag to resize Blocks / Wokwi (double-click to reset)'
+                    : 'Kéo để chỉnh độ rộng Khối lệnh / Bàn mạch Wokwi (nháy đúp để đặt lại)'
+                }
+                onDelta={(dx) => {
+                  const totalW = centerSplitAreaRef.current?.getBoundingClientRect().width ?? 900;
+                  if (totalW <= 0) return;
+                  setPaneSizes((prev) => ({
+                    ...prev,
+                    splitPercent: Math.min(76, Math.max(24, prev.splitPercent + (dx / totalW) * 100)),
+                  }));
+                }}
+                onReset={() =>
+                  setPaneSizes((prev) => ({ ...prev, splitPercent: DEFAULT_SPLIT_PERCENT }))
+                }
+              />
+            )}
+
+            {/* Interactive Wokwi Circuit Workbench */}
+            {viewMode !== 'blocks' && (
+              <div className="min-w-0 flex-1">
+                <WokwiWorkbench
+                  language={language}
+                  board={board}
+                  workspaceState={currentWorkspaceState}
+                  onSerialOutput={(chunk) => {
+                    setShowSerialMonitor(true);
+                    setSerialLogs((prev) => {
+                      const next = prev + chunk;
+                      return next.length > 30000 ? next.slice(-30000) : next;
+                    });
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Resizable Splitter between Main Canvas & Right Panel */}
+          {rightPanelTab !== null && (
+            <PaneResizer
+              direction="horizontal"
+              title={
+                language === 'en'
+                  ? 'Drag to resize Code / Wiring panel (double-click to reset)'
+                  : 'Kéo để chỉnh độ rộng khung Code / Sơ đồ (nháy đúp để đặt lại)'
+              }
+              onDelta={(dx) => {
+                const maxAllowed = Math.min(680, Math.floor(window.innerWidth * 0.48));
+                setPaneSizes((prev) => ({
+                  ...prev,
+                  rightPanelWidth: Math.min(maxAllowed, Math.max(250, prev.rightPanelWidth - dx)),
+                }));
+              }}
+              onReset={() =>
+                setPaneSizes((prev) => ({ ...prev, rightPanelWidth: DEFAULT_RIGHT_WIDTH }))
+              }
+            />
           )}
 
           {rightPanelTab !== null && (
-            <div className="fixed inset-y-12 right-0 z-30 flex w-full max-w-[440px] shrink-0 flex-col border-l border-[#E2E5E0] bg-white shadow-lg lg:static lg:z-auto lg:w-[390px] lg:border-l-0 lg:shadow-none xl:w-[440px]">
-              {/* Precision 2-Tab Switcher above Right Panel */}
-              <div className="grid h-8 shrink-0 grid-cols-2 border-b border-l border-[#E2E5E0] bg-[#F5F6F4] text-xs font-medium">
+            <div
+              style={{ '--right-panel-w': `${paneSizes.rightPanelWidth}px` } as React.CSSProperties}
+              className="fixed inset-y-12 right-0 z-30 flex w-full max-w-[440px] shrink-0 flex-col border-l border-[#E2E5E0] bg-white shadow-lg lg:static lg:z-auto lg:w-[var(--right-panel-w)] lg:max-w-none lg:border-l-0 lg:shadow-none"
+            >
+              {/* Precision 2-Tab Switcher + Close Button above Right Panel */}
+              <div className="flex h-8 shrink-0 items-stretch border-b border-l border-[#E2E5E0] bg-[#F5F6F4] text-xs font-medium">
                 <button
                   type="button"
                   onClick={() => setRightPanelTab('code')}
-                  className={`border-r border-[#E2E5E0] transition ${
+                  className={`flex-1 border-r border-[#E2E5E0] px-2 transition ${
                     rightPanelTab === 'code'
                       ? 'bg-white font-semibold text-[#141615]'
                       : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
@@ -456,13 +566,21 @@ export function App() {
                 <button
                   type="button"
                   onClick={() => setRightPanelTab('wiring')}
-                  className={`transition ${
+                  className={`flex-1 border-r border-[#E2E5E0] px-2 transition ${
                     rightPanelTab === 'wiring'
                       ? 'bg-white font-semibold text-[#0F766E]'
                       : 'text-[#5C615E] hover:bg-[#FAFBF9] hover:text-[#141615]'
                   }`}
                 >
                   {language === 'en' ? 'Wiring Diagram' : 'Sơ đồ nối dây'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRightPanelTab(null)}
+                  title={language === 'en' ? 'Hide side panel' : 'Ẩn khung bên phải'}
+                  className="flex items-center justify-center px-2 text-[#5C615E] transition hover:bg-[#EAECE8] hover:text-[#141615]"
+                >
+                  <X className="h-3.5 w-3.5" />
                 </button>
               </div>
 
@@ -484,16 +602,45 @@ export function App() {
         </div>
 
         {showSerialMonitor && (
-          <SerialMonitor
-            language={language}
-            logs={serialLogs}
-            status={connectionStatus}
-            statusDetail={connectionDetail}
-            onSendLine={handleSendSerialLine}
-            onSoftReset={handleSoftReset}
-            onClear={() => setSerialLogs('')}
-            onClose={() => setShowSerialMonitor(false)}
-          />
+          <>
+            <PaneResizer
+              direction="vertical"
+              dark
+              title={
+                language === 'en'
+                  ? 'Drag to resize Serial Monitor height (double-click to reset)'
+                  : 'Kéo để chỉnh chiều cao Serial Monitor (nháy đúp để đặt lại)'
+              }
+              onDelta={(dy) => {
+                const maxH = Math.min(500, Math.floor(window.innerHeight * 0.6));
+                setPaneSizes((prev) => ({
+                  ...prev,
+                  serialHeight: Math.min(maxH, Math.max(96, prev.serialHeight - dy)),
+                }));
+              }}
+              onReset={() =>
+                setPaneSizes((prev) => ({ ...prev, serialHeight: DEFAULT_SERIAL_HEIGHT }))
+              }
+            />
+            <SerialMonitor
+              language={language}
+              height={paneSizes.serialHeight}
+              isMaximized={paneSizes.serialHeight >= 300}
+              onToggleMaximize={() =>
+                setPaneSizes((prev) => ({
+                  ...prev,
+                  serialHeight: prev.serialHeight >= 300 ? DEFAULT_SERIAL_HEIGHT : 320,
+                }))
+              }
+              logs={serialLogs}
+              status={connectionStatus}
+              statusDetail={connectionDetail}
+              onSendLine={handleSendSerialLine}
+              onSoftReset={handleSoftReset}
+              onClear={() => setSerialLogs('')}
+              onClose={() => setShowSerialMonitor(false)}
+            />
+          </>
         )}
       </main>
 

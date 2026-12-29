@@ -1,10 +1,13 @@
-import { RotateCcw, Send, Terminal, Trash2, X } from 'lucide-react';
+import { Maximize2, Minimize2, RotateCcw, Send, Terminal, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { getTranslations, type Language } from '../i18n';
 import type { ConnectionStatus } from '../serial/webSerialClient';
 
 interface SerialMonitorProps {
   language: Language;
+  height: number;
+  onToggleMaximize: () => void;
+  isMaximized: boolean;
   logs: string;
   status: ConnectionStatus;
   statusDetail?: string;
@@ -16,6 +19,9 @@ interface SerialMonitorProps {
 
 export function SerialMonitor({
   language,
+  height,
+  onToggleMaximize,
+  isMaximized,
   logs,
   status,
   statusDetail,
@@ -41,7 +47,10 @@ export function SerialMonitor({
   };
 
   return (
-    <section className="flex h-48 shrink-0 flex-col border-t border-[#262927] bg-[#111312] text-[#E5E7E4]">
+    <section
+      style={{ height: `${height}px` }}
+      className="flex shrink-0 flex-col bg-[#111312] text-[#E5E7E4]"
+    >
       <div className="flex h-8 shrink-0 items-center justify-between border-b border-[#222523] bg-[#171918] px-3">
         <div className="flex items-center gap-2">
           <Terminal className="h-3.5 w-3.5 text-[#8A918C]" />
@@ -72,6 +81,22 @@ export function SerialMonitor({
           >
             <Trash2 className="h-3 w-3" />
             <span>{t.clear}</span>
+          </button>
+          <button
+            type="button"
+            onClick={onToggleMaximize}
+            title={
+              isMaximized
+                ? language === 'en'
+                  ? 'Restore height'
+                  : 'Thu gọn chiều cao'
+                : language === 'en'
+                  ? 'Expand height'
+                  : 'Mở rộng khung Serial'
+            }
+            className="rounded p-1 text-[#8A918C] transition hover:bg-[#232624] hover:text-white"
+          >
+            {isMaximized ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
           </button>
           <button
             type="button"
